@@ -607,7 +607,6 @@ function payText(d) {
     const dt = d.payment_date ? d.payment_date.slice(5) : '';   // MM-DD
     return d.is_paid ? [DF_T.paid, d.received_by, d.payment_method, dt].filter(Boolean).join(' · ') : DF_T.markPaid;
 }
-const PAY_RECEIVERS = ['Ko Kyaw', 'Iris', 'Other'];
 
 function handlePaymentCheckboxChange(cb) {
     const orderId = cb.getAttribute('data-order-id');
