@@ -59,20 +59,17 @@
   <!-- by source / method -->
   {% if summary.combos %}
   <div class="bg-white border border-stone-200 rounded-2xl p-4 space-y-3">
-    <p class="text-[11px] font-bold text-stone-400 uppercase tracking-wider">收款人 / 付款方式</p>
+    <p class="text-[11px] font-bold text-stone-400 uppercase tracking-wider">收款人</p>
     {% for c in summary.combos %}
-      {% set rc = receiver_colors.get(c.receiver, ['#57534e', '#f5f5f4']) %}
-      {% set mc = method_colors.get(c.method, ['#57534e', '#f5f5f4']) %}
-      <div class="flex items-center justify-between font-numeric">
-        <div class="flex items-center gap-1.5">
-          <span class="inc-badge" style="color:{{ rc[0] }};background:{{ rc[1] }}">{{ c.receiver or '—' }}</span>
-          <span class="text-stone-300">/</span>
-          <span class="inc-badge" style="color:{{ mc[0] }};background:{{ mc[1] }}">{{ c.method or '—' }}</span>
-          <span class="text-[11px] text-stone-400 ml-1">{{ c.count }} 笔</span>
-        </div>
-        <span class="text-sm font-bold text-stone-900">{{ "{:,}".format(c.amount) }} MMK</span>
-      </div>
-    {% endfor %}
+  {% set rc = receiver_colors.get(c.receiver, ['#57534e', '#f5f5f4']) %}
+  <div class="flex items-center justify-between font-numeric">
+    <div class="flex items-center gap-1.5">
+      <span class="inc-badge" style="color:{{ rc[0] }};background:{{ rc[1] }}">{{ c.receiver or '—' }}</span>
+      <span class="text-[11px] text-stone-400 ml-1">{{ c.count }} 笔</span>
+    </div>
+    <span class="text-sm font-bold text-stone-900">{{ "{:,}".format(c.amount) }} MMK</span>
+  </div>
+{% endfor %}
   </div>
   {% endif %}
 
@@ -83,7 +80,6 @@
     </div>
     {% for r in rows %}
       {% set rc = receiver_colors.get(r.receiver, ['#57534e', '#f5f5f4']) %}
-      {% set mc = method_colors.get(r.method, ['#57534e', '#f5f5f4']) %}
       <div class="inc-row font-numeric">
         {% if r.photo %}<img class="inc-photo" src="{{ r.photo }}" loading="lazy" alt="">{% else %}<div class="inc-photo"></div>{% endif %}
         <div class="min-w-0">
@@ -135,8 +131,8 @@ async function downloadIncomePDF() {
         pdf.setFontSize(10); pdf.setFont('helvetica', 'normal');
         pdf.text(`Total ${INC_SUM.grand_total.toLocaleString()} MMK  |  Bouquets ${INC_SUM.items_total.toLocaleString()}  |  Delivery ${INC_SUM.fee_total.toLocaleString()}  |  ${INC_SUM.count} orders`, M, y); y += 6;
         INC_SUM.combos.forEach(c => {
-            pdf.text(`${c.receiver || '-'} / ${c.method || '-'}: ${c.amount.toLocaleString()} MMK (${c.count})`, M, y); y += 5;
-        });
+            pdf.text(`${c.receiver || '-'}: ${c.amount.toLocaleString()} MMK (${c.count})`, M, y); y += 5;
+});
         y += 3;
 
         const X = { paid: M, cust: M + 24, price: M + 98, fee: M + 126, pay: W - M };
