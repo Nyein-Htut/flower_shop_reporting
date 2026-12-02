@@ -602,31 +602,26 @@ document.addEventListener('DOMContentLoaded', () => {
 
 /* ================= paid tick: who received -> KPay/Cash -> save ================= */
 const PAY_RECEIVERS = ['Ko Kyaw', 'Iris', 'Other'];
-const PAY_METHODS = ['KPay', 'Cash'];
 
 function payText(d) {
     const dt = d.payment_date ? d.payment_date.slice(5) : '';   // MM-DD
     return d.is_paid ? [DF_T.paid, d.received_by, d.payment_method, dt].filter(Boolean).join(' · ') : DF_T.markPaid;
 }
+const PAY_RECEIVERS = ['Ko Kyaw', 'Iris', 'Other'];
+
 function handlePaymentCheckboxChange(cb) {
     const orderId = cb.getAttribute('data-order-id');
     if (!cb.checked) { submitPaymentUpdate(orderId, false, '', '', '', cb); return; }
     cb.checked = false;                     // ticked only after the server confirms
-    openListPicker({                        // 1) source
+    openListPicker({                        // 1) who received it
         title: DF_T.receiverTitle,
         options: PAY_RECEIVERS,
         onPick: (who) => {
-            openListPicker({                // 2) method
-                title: DF_T.methodTitle,
-                options: PAY_METHODS,
-                onPick: (method) => {
-                    openDateWheelPicker({   // 3) paid date
-                        title: DF_T.payDateTitle,
-                        quickHtml: DF_QUICK_DAY,
-                        initialValue: wpIsoForOffset(0),
-                        onConfirm: (iso) => submitPaymentUpdate(orderId, true, who, method, iso, cb)
-                    });
-                }
+            openDateWheelPicker({           // 2) paid date
+                title: DF_T.payDateTitle,
+                quickHtml: DF_QUICK_DAY,
+                initialValue: wpIsoForOffset(0),
+                onConfirm: (iso) => submitPaymentUpdate(orderId, true, who, '', iso, cb)
             });
         }
     });
