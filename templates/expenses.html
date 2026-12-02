@@ -1,0 +1,633 @@
+{% extends "base.html" %}
+
+{% block title %}{% if readonly %}ကုန်ကျစရိတ်{% else %}支出记录{% endif %} — Iris Flower{% endblock %}
+
+{% block content %}
+{# Expense page. Manager = Chinese (+ category management), staff = Burmese.
+   Needs (from expenses_page): readonly, groups, entries_map, categories, total_count, total_amount,
+   view_mode, selected_day, selected_month, selected_year, available_years. #}
+{% if readonly %}
+{% set t = {
+  'title':'ကုန်ကျစရိတ် မှတ်တမ်း', 'subtitle':'Expense tracking',
+  'period':'ကာလ', 'day':'ရက်', 'month':'လ', 'year':'နှစ်',
+  'pickDay':'ရက်စွဲ ရွေးပါ', 'pickMonth':'လ ရွေးပါ', 'pickYear':'နှစ် ရွေးပါ',
+  'countPre':'စရိတ် ', 'countPost':' ခု',
+  'titleAdd':'ကုန်ကျစရိတ် မှတ်ရန်', 'titleEdit':'ကုန်ကျစရိတ် ပြင်ရန်',
+  'amount':'ငွေပမာဏ (MMK)', 'cat':'အဓိက အမျိုးအစား', 'sub':'အပိုင်းခွဲ အမျိုးအစား',
+  'remarks':'မှတ်ချက်', 'date':'ရက်စွဲ', 'pick':'ရွေးပါ',
+  'pickCatFirst':'အဓိက အမျိုးအစား အရင်ရွေးပါ', 'noSub':'အပိုင်းခွဲ မရှိပါ', 'subNone':'မရွေးပါ',
+  'catTitle':'အဓိက အမျိုးအစား ရွေးပါ', 'subTitle':'အပိုင်းခွဲ ရွေးပါ', 'dateTitle':'ရက်စွဲ ရွေးပါ',
+  'saveExp':'✓ သိမ်းမည်', 'cancel':'ပယ်ဖျက်', 'edit':'ပြင်', 'del':'ဖျက်',
+  'empty':'စရိတ်မှတ်တမ်း မရှိသေးပါ။',
+  'delExp':'ဤစရိတ်ကို ဖျက်မလား?', 'delOk':'အတည်ပြု ဖျက်မည်',
+  'amountReq':'ငွေပမာဏ ထည့်ပါ။', 'catReq':'အဓိက အမျိုးအစား ရွေးပါ။',
+  'fail':'မအောင်မြင်ပါ။ ထပ်ကြိုးစားပါ။',
+  'noCats':'အမျိုးအစား မရှိသေးပါ။ မန်နေဂျာကို အကြောင်းကြားပါ။',
+  'saving':'သိမ်းနေသည်…'
+} %}
+{% set quickDay %}<div class="wp-quick-btn" data-offset="0">ယနေ့</div><div class="wp-quick-btn" data-offset="-1">မနေ့က</div><div class="wp-quick-btn" data-offset="-7">တစ်ပတ်ခန့်</div>{% endset %}
+{% else %}
+{% set t = {
+  'title':'支出记录', 'subtitle':'Expense tracking · Business costs',
+  'catMgr':'支出类别管理', 'addCat':'添加类别', 'addSub':'子类别',
+  'period':'筛选周期', 'day':'日', 'month':'月', 'year':'年',
+  'pickDay':'选择日期', 'pickMonth':'选择月份', 'pickYear':'选择年份',
+  'countPre':'', 'countPost':' 笔支出',
+  'titleAdd':'记一笔支出', 'titleEdit':'修改支出',
+  'amount':'金额 · AMOUNT (MMK)', 'cat':'主类别 · CATEGORY', 'sub':'子类别 · SUB-CATEGORY',
+  'remarks':'备注 · REMARKS', 'date':'日期 · DATE', 'pick':'请选择',
+  'pickCatFirst':'请先选择主类别', 'noSub':'该类别没有子类别', 'subNone':'不选',
+  'catTitle':'选择主类别', 'subTitle':'选择子类别', 'dateTitle':'选择日期',
+  'saveExp':'✓ 保存支出', 'save':'保存', 'cancel':'取消', 'edit':'编辑', 'del':'删除',
+  'empty':'该时间段暂无支出记录。', 'noCatsList':'还没有类别，点击右上角“添加类别”。',
+  'zhName':'中文名称', 'myName':'缅甸文名称 (Burmese)',
+  'catAddTitle':'添加支出类别', 'catEditTitle':'修改支出类别',
+  'subAddTitle':'添加子类别', 'subEditTitle':'修改子类别',
+  'delCat':'确定删除该类别？', 'delSub':'确定删除该子类别？', 'delExp':'确定删除这笔支出？', 'delOk':'确认删除',
+  'exists':'这个名称已经存在。', 'inUse':'该项目已有支出记录，无法删除。',
+  'nameReq':'请填写中文名称。', 'amountReq':'请输入金额。', 'catReq':'请选择主类别。',
+  'fail':'操作失败，请重试。', 'noCats':'请先在页面上方添加支出类别。',
+  'saving':'保存中…'
+} %}
+{% set quickDay %}<div class="wp-quick-btn" data-offset="0">今天</div><div class="wp-quick-btn" data-offset="-1">昨天</div><div class="wp-quick-btn" data-offset="-7">一周前</div>{% endset %}
+{% endif %}
+
+<style>
+    /* ---------- floating add button (same look as the order FAB) ---------- */
+    .exp-fab {
+        position: fixed; right: 22px; bottom: 22px; z-index: 40;
+        width: 62px; height: 62px; border-radius: 9999px; border: none; cursor: pointer;
+        display: flex; align-items: center; justify-content: center;
+        font-size: 34px; line-height: 1; color: #fff; background: var(--grad);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        box-shadow: 0 12px 28px rgba(160, 115, 90, .45);
+        transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .exp-fab:hover { transform: scale(1.07); box-shadow: 0 16px 32px rgba(160, 115, 90, .5); }
+    .exp-fab:active { transform: scale(.94); }
+
+    /* ---------- category manager ---------- */
+    .exp-cat { border: 1px solid var(--line); border-left: 4px solid var(--cc); border-radius: 16px; padding: 12px 12px 12px 14px; }
+    .exp-dot { width: 10px; height: 10px; border-radius: 9999px; flex-shrink: 0; }
+    .exp-ico {
+        width: 30px; height: 30px; border-radius: 10px; display: inline-flex; align-items: center; justify-content: center;
+        background: rgba(255,255,255,.75); border: 1px solid var(--line); cursor: pointer; font-size: 13px; flex-shrink: 0;
+        transition: background-color .15s ease, transform .15s var(--ease);
+    }
+    .exp-ico:hover { background: #fff; transform: translateY(-1px); }
+    .exp-ico svg { width: 15px; height: 15px; }
+    .exp-mini { font-size: 12px; font-weight: 700; padding: 5px 8px; border-radius: 9px; cursor: pointer; background: none; border: none; white-space: nowrap; }
+    .exp-mini:hover { background: rgba(255,255,255,.7); }
+    .exp-chip {
+        display: inline-flex; align-items: center; gap: 4px; padding: 4px 5px 4px 12px; border-radius: 9999px;
+        font-size: 12px; font-weight: 600; color: #44403c; background: rgba(255,255,255,.8); border: 1px solid var(--line);
+    }
+    .exp-chip .exp-chip-my { color: #a8a29e; font-weight: 500; }
+    .exp-chip button { width: 22px; height: 22px; border-radius: 9999px; border: none; background: transparent; cursor: pointer; font-size: 11px; color: #78716c; }
+    .exp-chip button:hover { background: #fff; color: #1c1917; }
+    #catChevron { transition: transform .25s var(--ease); }
+    #catChevron.open { transform: rotate(180deg); }
+
+    /* ---------- summary pills ---------- */
+    .exp-pill {
+        display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; border-radius: 9999px;
+        font-size: 13px; font-weight: 700; color: #3b2f2a; border: 1px solid var(--line);
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    .exp-pill small { font-weight: 500; color: #9a8a80; }
+    .exp-pill-a { background: var(--latte); }
+    .exp-pill-b { background: var(--rose-soft); }
+
+    /* ---------- expense cards ---------- */
+    .exp-card {
+        background: var(--glass); backdrop-filter: blur(14px) saturate(150%); -webkit-backdrop-filter: blur(14px) saturate(150%);
+        border: 1px solid var(--glass-edge); border-left: 5px solid var(--cc); border-radius: 20px;
+        box-shadow: var(--shadow); overflow: hidden; animation: oc-in .4s var(--ease) both;
+        transition: transform .3s var(--ease), box-shadow .3s var(--ease);
+    }
+    .exp-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-up); }
+    .exp-main { display: flex; gap: 12px; padding: 14px 16px; align-items: flex-start; }
+    .exp-badge {
+        width: 44px; height: 44px; border-radius: 14px; flex-shrink: 0; display: flex; align-items: center; justify-content: center;
+        font-size: 18px; font-weight: 700; font-family: 'Noto Sans SC', 'Noto Sans Myanmar', sans-serif;
+    }
+    .exp-cat-name { font-size: 15px; font-weight: 700; color: #1c1917; word-break: break-word; }
+    .exp-sub { font-weight: 500; color: #78716c; }
+    .exp-remarks { font-size: 12.5px; color: #a8a29e; margin-top: 3px; line-height: 1.5; word-break: break-word; }
+    .exp-amt { font-size: 17px; font-weight: 700; color: #1c1917; white-space: nowrap; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .exp-amt small { font-size: 11px; font-weight: 600; color: #a8a29e; }
+    .exp-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 0 12px 12px; }
+    .exp-act {
+        display: flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 10px; border-radius: 12px;
+        font-size: 12.5px; font-weight: 700; cursor: pointer; border: 1px solid transparent; transition: background-color .15s ease;
+    }
+    .exp-act svg { width: 15px; height: 15px; }
+    .exp-act-edit { color: #7a5c48; background: var(--latte); border-color: #e6d2bb; }
+    .exp-act-edit:hover { background: #ead9c6; }
+    .exp-act-del { color: #be123c; background: #fbe9ec; border-color: #f4d3d8; }
+    .exp-act-del:hover { background: #f8d9de; }
+
+    /* ---------- modals ---------- */
+    .exp-overlay { position: fixed; inset: 0; z-index: 50; display: none; align-items: center; justify-content: center; padding: 14px;
+        background: rgba(59,47,42,.38); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); }
+    .exp-overlay.open { display: flex; }
+    .exp-sheet {
+        width: 100%; max-width: 440px; max-height: 92vh; overflow-y: auto; border-radius: 26px;
+        background: rgba(255,252,248,.96); border: 1px solid var(--glass-edge); box-shadow: 0 24px 60px rgba(90,60,40,.25);
+    }
+    .exp-sheet-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 16px 20px; border-bottom: 1px solid var(--line);
+        background: linear-gradient(135deg, rgba(255,253,250,.9), rgba(243,231,217,.7)); position: sticky; top: 0; z-index: 2; }
+    .exp-sheet-title { font-size: 16px; font-weight: 700; color: #1c1917; display: flex; align-items: center; gap: 10px; }
+    .exp-x { width: 32px; height: 32px; border-radius: 9999px; border: none; background: rgba(255,255,255,.8); color: #57534e; cursor: pointer; }
+    .exp-x:hover { background: #fff; }
+    .exp-sheet-body { padding: 18px 20px; display: grid; gap: 14px; }
+    .exp-sheet-foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 20px 18px; position: sticky; bottom: 0; background: rgba(255,252,248,.96); }
+    .exp-lbl { display: block; font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: #9a8a80; margin-bottom: 6px; }
+    .exp-amount-field { background: var(--latte); border: 2px solid var(--cap); border-radius: 18px; padding: 12px 16px; }
+    .exp-amount-field .exp-lbl { color: #8c6a50; }
+    .exp-amount-input { width: 100%; border: none; outline: none; background: transparent; font-size: 26px; font-weight: 700; color: #3b2f2a;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+    .exp-err { font-size: 12px; font-weight: 600; color: #be123c; min-height: 0; }
+    .exp-btn { padding: 12px 22px; border-radius: 14px; font-size: 13px; font-weight: 700; cursor: pointer; border: none; transition: transform .15s var(--ease), filter .2s; }
+    .exp-btn:active { transform: scale(.97); }
+    .exp-btn:disabled { opacity: .6; cursor: default; }
+    .exp-btn-ghost { background: #f5f1ec; color: #57534e; }
+    .exp-btn-ghost:hover { background: #ece5dc; }
+    .exp-btn-main { background: var(--grad); color: #fff; box-shadow: 0 6px 16px rgba(160,115,90,.35); }
+    .exp-btn-main:hover { filter: brightness(1.06); }
+    .exp-btn-danger { background: #e11d48; color: #fff; box-shadow: 0 6px 16px rgba(225,29,72,.28); }
+    .exp-btn-danger:hover { filter: brightness(1.06); }
+    .exp-disabled { opacity: .5; pointer-events: none; }
+</style>
+
+<div class="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-32 space-y-5 font-sans">
+
+    <div>
+        <h1 class="text-2xl sm:text-3xl font-semibold text-stone-900 font-serif">{{ t.title }}</h1>
+        <p class="text-xs text-stone-400 uppercase tracking-wider mt-1">{{ t.subtitle }}</p>
+    </div>
+
+    {% if not readonly %}
+    <!-- ===================== category manager (manager only) ===================== -->
+    <section class="bg-white rounded-2xl border border-stone-200 shadow-xs overflow-hidden" id="catPanel">
+        <div class="flex items-center justify-between gap-3 p-4 cursor-pointer select-none" onclick="toggleCats()">
+            <div class="flex items-center gap-3 min-w-0">
+                <span class="w-1 h-7 rounded-full shrink-0" style="background:linear-gradient(180deg,#d4939c,#b08968);"></span>
+                <span class="font-semibold text-stone-900 truncate">{{ t.catMgr }}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0">
+                <button type="button" onclick="event.stopPropagation(); openNameModal('cat-add')"
+                    class="bg-stone-900 text-white text-xs font-semibold px-4 py-2.5 rounded-xl">＋ {{ t.addCat }}</button>
+                <span id="catChevron" class="w-9 h-9 rounded-full bg-white/80 border border-stone-200 flex items-center justify-center text-stone-500">
+                    <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </span>
+            </div>
+        </div>
+
+        <div id="catBody" class="hidden px-4 pb-4 space-y-3">
+            {% for c in categories %}
+            <div class="exp-cat" style="--cc:{{ c.color }}; background:{{ c.color }}0f;">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="exp-dot" style="background:{{ c.color }}"></span>
+                        <span class="font-bold text-stone-900 text-sm truncate">{{ c.name_zh }}</span>
+                        {% if c.name_my %}<span class="text-xs text-stone-400 truncate">({{ c.name_my }})</span>{% endif %}
+                    </div>
+                    <div class="flex items-center gap-1 shrink-0">
+                        <button type="button" class="exp-mini" style="color:{{ c.color }}" onclick="openNameModal('sub-add', {{ c.id }})">＋ {{ t.addSub }}</button>
+                        <button type="button" class="exp-ico" onclick="openNameModal('cat-edit', {{ c.id }})" aria-label="{{ t.edit }}">✎</button>
+                        <button type="button" class="exp-ico" onclick="askDelete('cat', {{ c.id }})" aria-label="{{ t.del }}">🗑</button>
+                    </div>
+                </div>
+                {% if c.subs %}
+                <div class="flex flex-wrap gap-2 mt-3">
+                    {% for s in c.subs %}
+                    <span class="exp-chip">
+                        <span>{{ s.name_zh }}{% if s.name_my %} <span class="exp-chip-my">({{ s.name_my }})</span>{% endif %}</span>
+                        <button type="button" onclick="openNameModal('sub-edit', {{ s.id }})" aria-label="{{ t.edit }}">✎</button>
+                        <button type="button" onclick="askDelete('sub', {{ s.id }})" aria-label="{{ t.del }}">✕</button>
+                    </span>
+                    {% endfor %}
+                </div>
+                {% endif %}
+            </div>
+            {% else %}
+            <p class="text-xs text-stone-400 italic py-4 text-center">{{ t.noCatsList }}</p>
+            {% endfor %}
+        </div>
+    </section>
+    {% endif %}
+
+    <!-- ===================== period filter + summary ===================== -->
+    <section class="bg-white rounded-2xl border border-stone-200 shadow-xs p-4 space-y-3">
+        <span class="text-[11px] font-semibold text-stone-400 uppercase tracking-wider">📅 {{ t.period }}</span>
+        <div class="flex items-center gap-2">
+            <div class="flex shrink-0 rounded-xl overflow-hidden border border-stone-200 text-xs font-semibold">
+                {% for v, label in [('day', t.day), ('month', t.month), ('year', t.year)] %}
+                <button type="button" onclick="expGo({view:'{{ v }}'})"
+                    class="px-4 py-3 transition-all {% if view_mode == v %}bg-stone-900 text-white{% else %}bg-white text-stone-500 hover:bg-stone-50{% endif %}">{{ label }}</button>
+                {% endfor %}
+            </div>
+            <button type="button" id="expDateBtn" class="wp-trigger text-xs p-3 flex-1 min-w-0" onclick="expPickDate()">
+                <span class="truncate">{{ {'day': selected_day, 'month': selected_month, 'year': selected_year}[view_mode] }}</span>
+                <svg class="w-4 h-4 wp-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            </button>
+        </div>
+        <div class="flex flex-wrap gap-2 pt-3 border-t border-stone-200/60">
+            <span class="exp-pill exp-pill-a">🧾 <span>{{ t.countPre }}{{ total_count }}{{ t.countPost }}</span></span>
+            <span class="exp-pill exp-pill-b">💸 <span>{{ "{:,}".format(total_amount) }} <small>MMK</small></span></span>
+        </div>
+    </section>
+
+    <!-- ===================== entries ===================== -->
+    {% for g in groups %}
+    <div class="day-group">
+        <div class="day-separator">
+            <span class="day-separator-date">{{ g.date_display }}</span>
+            <span class="day-separator-meta">{{ t.countPre }}{{ g.count }}{{ t.countPost }} · {{ "{:,}".format(g.total) }} MMK</span>
+        </div>
+        <div class="space-y-3">
+            {% for e in g.entries %}
+            <article class="exp-card" id="exp-{{ e.id }}" style="--cc:{{ e.color }}">
+                <div class="exp-main">
+                    <div class="exp-badge" style="color:{{ e.color }}; background:{{ e.color }}22;">{{ (e.category_name or '?')[:1] }}</div>
+                    <div class="min-w-0 flex-1">
+                        <div class="flex items-start justify-between gap-3">
+                            <div class="min-w-0">
+                                <div class="exp-cat-name">{{ e.category_name or '—' }}{% if e.sub_name %}<span class="exp-sub"> · {{ e.sub_name }}</span>{% endif %}</div>
+                                {% if e.remarks %}<div class="exp-remarks">{{ e.remarks }}</div>{% endif %}
+                            </div>
+                            <div class="exp-amt">{{ "{:,}".format(e.amount) }} <small>MMK</small></div>
+                        </div>
+                    </div>
+                </div>
+                <div class="exp-actions">
+                    <button type="button" class="exp-act exp-act-edit" onclick="openExpenseForm({{ e.id }})">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10"/></svg>
+                        <span>{{ t.edit }}</span>
+                    </button>
+                    <button type="button" class="exp-act exp-act-del" onclick="askDelete('exp', {{ e.id }})">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>
+                        <span>{{ t.del }}</span>
+                    </button>
+                </div>
+            </article>
+            {% endfor %}
+        </div>
+    </div>
+    {% else %}
+    <div class="text-center py-16 text-stone-400 italic text-sm" style="margin:0;border:1.5px dashed rgba(176,137,104,.35);border-radius:22px;background:rgba(255,252,248,.5);">
+        <span style="display:block;font-size:30px;margin-bottom:6px;font-style:normal;">🌸</span>{{ t.empty }}
+    </div>
+    {% endfor %}
+</div>
+
+<button type="button" class="exp-fab no-print" onclick="openExpenseForm()" aria-label="{{ t.titleAdd }}" title="{{ t.titleAdd }}">+</button>
+
+<!-- ===================== entry form modal ===================== -->
+<div id="efModal" class="exp-overlay no-print" onclick="if(event.target===this) closeExpenseForm()">
+    <div class="exp-sheet font-sans">
+        <div class="exp-sheet-head">
+            <div class="exp-sheet-title"><span style="font-size:20px">🧾</span><span id="efTitle"></span></div>
+            <button type="button" class="exp-x" onclick="closeExpenseForm()">✕</button>
+        </div>
+        <div class="exp-sheet-body">
+            <div class="exp-amount-field">
+                <label class="exp-lbl">{{ t.amount }}</label>
+                <input type="number" id="efAmount" class="exp-amount-input" min="0" inputmode="numeric" placeholder="0">
+            </div>
+            <div>
+                <label class="exp-lbl">{{ t.cat }}</label>
+                <button type="button" id="efCatBtn" class="wp-trigger wp-empty text-sm p-3.5" onclick="efPickCat()">
+                    <span></span>
+                    <svg class="w-4 h-4 wp-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+            </div>
+            <div>
+                <label class="exp-lbl">{{ t.sub }}</label>
+                <button type="button" id="efSubBtn" class="wp-trigger wp-empty text-sm p-3.5" onclick="efPickSub()">
+                    <span></span>
+                    <svg class="w-4 h-4 wp-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+            </div>
+            <div>
+                <label class="exp-lbl">{{ t.remarks }}</label>
+                <input type="text" id="efRemarks" class="ef-input" autocomplete="off">
+            </div>
+            <div>
+                <label class="exp-lbl">{{ t.date }}</label>
+                <button type="button" id="efDateBtn" class="wp-trigger text-sm p-3.5" onclick="efPickDate()">
+                    <span></span>
+                    <svg class="w-4 h-4 wp-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+                </button>
+            </div>
+            <div id="efErr" class="exp-err hidden"></div>
+        </div>
+        <div class="exp-sheet-foot">
+            <button type="button" class="exp-btn exp-btn-ghost" onclick="closeExpenseForm()">{{ t.cancel }}</button>
+            <button type="button" id="efSaveBtn" class="exp-btn exp-btn-main" onclick="saveExpense()">{{ t.saveExp }}</button>
+        </div>
+    </div>
+</div>
+
+{% if not readonly %}
+<!-- ===================== category / sub-category name modal (manager) ===================== -->
+<div id="nmModal" class="exp-overlay no-print" onclick="if(event.target===this) closeNm()">
+    <div class="exp-sheet font-sans" style="max-width:400px">
+        <div class="exp-sheet-head">
+            <div class="exp-sheet-title"><span id="nmTitle"></span></div>
+            <button type="button" class="exp-x" onclick="closeNm()">✕</button>
+        </div>
+        <div class="exp-sheet-body">
+            <div>
+                <label class="exp-lbl">{{ t.zhName }}</label>
+                <input type="text" id="nmZh" class="ef-input" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();saveName();}">
+            </div>
+            <div>
+                <label class="exp-lbl">{{ t.myName }}</label>
+                <input type="text" id="nmMy" class="ef-input" autocomplete="off" onkeydown="if(event.key==='Enter'){event.preventDefault();saveName();}">
+            </div>
+            <div id="nmErr" class="exp-err hidden"></div>
+        </div>
+        <div class="exp-sheet-foot">
+            <button type="button" class="exp-btn exp-btn-ghost" onclick="closeNm()">{{ t.cancel }}</button>
+            <button type="button" id="nmSaveBtn" class="exp-btn exp-btn-main" onclick="saveName()">{{ t.save }}</button>
+        </div>
+    </div>
+</div>
+{% endif %}
+
+<!-- ===================== delete confirm ===================== -->
+<div id="delModal" class="exp-overlay no-print" onclick="if(event.target===this) closeDel()">
+    <div class="exp-sheet font-sans" style="max-width:380px">
+        <div class="exp-sheet-body" style="padding-top:22px">
+            <div class="flex items-start gap-3">
+                <div class="bg-rose-50 p-2 rounded-full text-rose-600 shrink-0">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                </div>
+                <div>
+                    <p id="delMsg" class="text-base font-semibold text-stone-900"></p>
+                    <p id="delTarget" class="text-sm text-stone-500 mt-1 break-words"></p>
+                </div>
+            </div>
+            <div id="delErr" class="exp-err hidden"></div>
+        </div>
+        <div class="exp-sheet-foot">
+            <button type="button" class="exp-btn exp-btn-ghost" onclick="closeDel()">{{ t.cancel }}</button>
+            <button type="button" id="delOkBtn" class="exp-btn exp-btn-danger" onclick="confirmDelete()">{{ t.delOk }}</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const T = {{ t|tojson|safe }};
+const STAFF = {{ 'true' if readonly else 'false' }};
+const CATS = {{ categories|tojson|safe }};
+const ENTRIES = {{ entries_map|tojson|safe }};
+const VIEW = {{ view_mode|tojson|safe }};
+const DAY = {{ selected_day|tojson|safe }};
+const MONTH = {{ selected_month|tojson|safe }};
+const YEAR = {{ selected_year|tojson|safe }};
+const YEARS = {{ available_years|tojson|safe }};
+const QUICK_DAY = {{ quickDay|tojson|safe }};
+const $ = (id) => document.getElementById(id);
+
+const pick = (zh, my) => STAFF ? (my || zh || '') : (zh || my || '');
+const catName = (c) => pick(c.name_zh, c.name_my);
+const findCat = (id) => CATS.find(c => c.id === Number(id));
+const findSub = (id) => { for (const c of CATS) { const s = c.subs.find(x => x.id === Number(id)); if (s) return s; } return null; };
+
+function todayLocal() {
+    const d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function showErr(id, msg) { const el = $(id); el.textContent = msg || ''; el.classList.toggle('hidden', !msg); }
+function openOv(id) { $(id).classList.add('open'); document.body.style.overflow = 'hidden'; }
+function closeOv(id) { $(id).classList.remove('open'); document.body.style.overflow = ''; }
+
+async function api(method, url, body) {
+    const res = await fetch(url, {
+        method, credentials: 'same-origin',
+        headers: { 'Content-Type': 'application/json' },
+        body: body ? JSON.stringify(body) : undefined
+    });
+    let data = {};
+    try { data = await res.json(); } catch (e) {}
+    if (!res.ok || !data.success) {
+        const map = { 'Already exists': T.exists, 'In use': T.inUse, 'Name is required': T.nameReq,
+                      'Amount required': T.amountReq, 'Category required': T.catReq };
+        throw new Error(map[data.error] || T.fail);
+    }
+    return data;
+}
+
+/* ================= period filter (page reload, server filters) ================= */
+function expGo(over) {
+    const p = new URLSearchParams(Object.assign({ view: VIEW, day: DAY, month: MONTH, year: YEAR }, over || {}));
+    location.href = '/expenses?' + p.toString();
+}
+function expPickDate() {
+    if (VIEW === 'day') {
+        openDateWheelPicker({ title: T.pickDay, quickHtml: QUICK_DAY, initialValue: DAY, onConfirm: (v) => expGo({ day: v }) });
+    } else if (VIEW === 'month') {
+        openMonthWheelPicker({ title: T.pickMonth, initialValue: MONTH, onConfirm: (v) => expGo({ month: v }) });
+    } else {
+        openYearListPicker({ title: T.pickYear, years: YEARS, initialValue: YEAR, onConfirm: (v) => expGo({ year: v }) });
+    }
+}
+function inPeriod(d) {
+    if (VIEW === 'day') return d === DAY;
+    return d.startsWith(VIEW === 'month' ? MONTH : YEAR);
+}
+
+/* ================= category manager (manager only) ================= */
+function toggleCats() {
+    const body = $('catBody'); if (!body) return;
+    const open = body.classList.toggle('hidden') === false;
+    $('catChevron').classList.toggle('open', open);
+    try { sessionStorage.setItem('exp_cats_open', open ? '1' : '0'); } catch (e) {}
+}
+
+let NM = null;   // { mode, id }
+function openNameModal(mode, id) {
+    NM = { mode, id };
+    let zh = '', my = '', title = '';
+    if (mode === 'cat-add') title = T.catAddTitle;
+    if (mode === 'sub-add') title = T.subAddTitle;
+    if (mode === 'cat-edit') { const c = findCat(id); zh = c.name_zh; my = c.name_my; title = T.catEditTitle; }
+    if (mode === 'sub-edit') { const s = findSub(id); zh = s.name_zh; my = s.name_my; title = T.subEditTitle; }
+    $('nmTitle').textContent = title;
+    $('nmZh').value = zh; $('nmMy').value = my;
+    showErr('nmErr', ''); $('nmSaveBtn').disabled = false;
+    openOv('nmModal');
+    setTimeout(() => $('nmZh').focus(), 120);
+}
+function closeNm() { closeOv('nmModal'); }
+async function saveName() {
+    const zh = $('nmZh').value.trim(), my = $('nmMy').value.trim();
+    if (!zh) { showErr('nmErr', T.nameReq); return; }
+    const body = { name_zh: zh, name_my: my };
+    const btn = $('nmSaveBtn'); btn.disabled = true; showErr('nmErr', '');
+    try {
+        if (NM.mode === 'cat-add') await api('POST', '/api/expense-categories', body);
+        else if (NM.mode === 'cat-edit') await api('PUT', '/api/expense-categories/' + NM.id, body);
+        else if (NM.mode === 'sub-add') await api('POST', '/api/expense-categories/' + NM.id + '/subs', body);
+        else await api('PUT', '/api/expense-subs/' + NM.id, body);
+        try { sessionStorage.setItem('exp_cats_open', '1'); } catch (e) {}
+        location.reload();
+    } catch (e) {
+        showErr('nmErr', e.message); btn.disabled = false;
+    }
+}
+
+/* ================= delete (category / sub-category / entry) ================= */
+let DEL = null;   // { kind, id }
+function askDelete(kind, id) {
+    DEL = { kind, id };
+    let name = '';
+    if (kind === 'cat') { const c = findCat(id); name = c ? (c.name_zh + (c.name_my ? ' (' + c.name_my + ')' : '')) : ''; }
+    if (kind === 'sub') { const s = findSub(id); name = s ? (s.name_zh + (s.name_my ? ' (' + s.name_my + ')' : '')) : ''; }
+    if (kind === 'exp') { const e = ENTRIES[id]; name = e ? ([e.category_name, e.sub_name].filter(Boolean).join(' · ') + ' — ' + Number(e.amount).toLocaleString() + ' MMK') : ''; }
+    $('delMsg').textContent = kind === 'cat' ? T.delCat : kind === 'sub' ? T.delSub : T.delExp;
+    $('delTarget').textContent = name;
+    showErr('delErr', ''); $('delOkBtn').disabled = false;
+    openOv('delModal');
+}
+function closeDel() { closeOv('delModal'); }
+async function confirmDelete() {
+    const btn = $('delOkBtn'); btn.disabled = true; showErr('delErr', '');
+    try {
+        if (DEL.kind === 'cat') await api('DELETE', '/api/expense-categories/' + DEL.id);
+        else if (DEL.kind === 'sub') await api('DELETE', '/api/expense-subs/' + DEL.id);
+        else await api('DELETE', '/api/expenses/' + DEL.id);
+        location.reload();
+    } catch (e) {
+        showErr('delErr', e.message); btn.disabled = false;
+    }
+}
+
+/* ================= entry form ================= */
+let EF = { id: null, cat: null, sub: null, date: '' };
+
+function setTrigger(btnId, text, empty) {
+    const b = $(btnId);
+    b.querySelector('span').textContent = text;
+    b.classList.toggle('wp-empty', !!empty);
+}
+function efRefresh() {
+    const c = EF.cat ? findCat(EF.cat) : null;
+    setTrigger('efCatBtn', c ? catName(c) : T.pick, !c);
+
+    const subBtn = $('efSubBtn');
+    if (!c) {
+        setTrigger('efSubBtn', T.pickCatFirst, true);
+        subBtn.classList.add('exp-disabled');
+    } else if (!c.subs.length) {
+        setTrigger('efSubBtn', T.noSub, true);
+        subBtn.classList.add('exp-disabled');
+    } else {
+        const s = EF.sub ? c.subs.find(x => x.id === EF.sub) : null;
+        setTrigger('efSubBtn', s ? pick(s.name_zh, s.name_my) : T.pick, !s);
+        subBtn.classList.remove('exp-disabled');
+    }
+    setTrigger('efDateBtn', wpFormatDisplayFromISO(EF.date), false);
+}
+function openExpenseForm(id) {
+    const e = id ? ENTRIES[id] : null;
+    EF = { id: e ? e.id : null, cat: e ? e.category_id : null, sub: e ? e.sub_category_id : null, date: e ? e.date : todayLocal() };
+    if (EF.cat && !findCat(EF.cat)) { EF.cat = null; EF.sub = null; }
+    $('efTitle').textContent = e ? T.titleEdit : T.titleAdd;
+    $('efAmount').value = e ? e.amount : '';
+    $('efRemarks').value = e ? e.remarks : '';
+    showErr('efErr', '');
+    const sb = $('efSaveBtn'); sb.disabled = false; sb.textContent = T.saveExp;
+    efRefresh();
+    openOv('efModal');
+    if (!e) setTimeout(() => $('efAmount').focus(), 150);
+}
+function closeExpenseForm() { closeOv('efModal'); }
+
+function efPickCat() {
+    if (!CATS.length) { alert(T.noCats); return; }
+    openListPicker({
+        title: T.catTitle,
+        options: CATS.map(c => ({ label: catName(c), value: String(c.id) })),
+        selected: EF.cat ? String(EF.cat) : '',
+        onPick: (v) => {
+            const id = Number(v);
+            if (id !== EF.cat) { EF.cat = id; EF.sub = null; }
+            efRefresh();
+        }
+    });
+}
+function efPickSub() {
+    const c = EF.cat ? findCat(EF.cat) : null;
+    if (!c || !c.subs.length) return;
+    openListPicker({
+        title: T.subTitle,
+        options: [{ label: T.subNone, value: '' }, ...c.subs.map(s => ({ label: pick(s.name_zh, s.name_my), value: String(s.id) }))],
+        selected: EF.sub ? String(EF.sub) : '',
+        onPick: (v) => { EF.sub = v ? Number(v) : null; efRefresh(); }
+    });
+}
+function efPickDate() {
+    openDateWheelPicker({
+        title: T.dateTitle, quickHtml: QUICK_DAY, initialValue: EF.date,
+        onConfirm: (v) => { EF.date = v; efRefresh(); }
+    });
+}
+
+async function saveExpense() {
+    const amount = parseInt($('efAmount').value, 10) || 0;
+    if (amount <= 0) { showErr('efErr', T.amountReq); return; }
+    if (!EF.cat) { showErr('efErr', T.catReq); return; }
+    showErr('efErr', '');
+
+    const btn = $('efSaveBtn'); btn.disabled = true; btn.textContent = T.saving;
+    const body = {
+        amount, category_id: EF.cat, sub_category_id: EF.sub || null,
+        remarks: $('efRemarks').value.trim(), date: EF.date
+    };
+    try {
+        const data = EF.id ? await api('PUT', '/api/expenses/' + EF.id, body) : await api('POST', '/api/expenses', body);
+        try { sessionStorage.setItem('exp_hl', String(EF.id || data.id)); } catch (e) {}
+        if (inPeriod(EF.date)) location.reload();
+        else location.href = '/expenses?view=month&month=' + EF.date.slice(0, 7);   // jump to where the saved entry lives
+    } catch (e) {
+        showErr('efErr', e.message); btn.disabled = false; btn.textContent = T.saveExp;
+    }
+}
+
+/* ================= misc ================= */
+document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    ['efModal', 'nmModal', 'delModal'].forEach(id => { const el = $(id); if (el && el.classList.contains('open')) closeOv(id); });
+});
+
+document.addEventListener('DOMContentLoaded', () => {
+    // restore the category panel state
+    try {
+        if (sessionStorage.getItem('exp_cats_open') === '1' && $('catBody')) {
+            $('catBody').classList.remove('hidden');
+            $('catChevron').classList.add('open');
+        }
+    } catch (e) {}
+
+    // date button shows a friendly label in day view
+    if (VIEW === 'day') $('expDateBtn').querySelector('span').textContent = wpFormatDisplayFromISO(DAY);
+
+    // highlight the entry that was just saved
+    let hl = null;
+    try { hl = sessionStorage.getItem('exp_hl'); sessionStorage.removeItem('exp_hl'); } catch (e) {}
+    const el = hl && $('exp-' + hl);
+    if (el) {
+        requestAnimationFrame(() => {
+            el.scrollIntoView({ block: 'center' });
+            el.style.transition = 'box-shadow .5s ease';
+            el.style.boxShadow = '0 0 0 3px rgba(176,137,104,.55), 0 12px 28px rgba(176,137,104,.2)';
+            setTimeout(() => { el.style.boxShadow = ''; }, 2200);
+        });
+    }
+});
+</script>
+{% endblock %}
