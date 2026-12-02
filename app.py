@@ -48,7 +48,6 @@ app.config['SQLALCHEMY_ENGINE_OPTIONS'] = {
 # Who can receive money / how it was paid (used by the paid tick on each order
 # and by the expense page to be built later).
 PAYMENT_RECEIVERS = ['Ko Kyaw', 'Iris', 'Other']
-PAYMENT_METHODS = ['KPay', 'Cash']
 
 # (text colour, background colour)
 RECEIVER_COLORS = {
@@ -56,10 +55,7 @@ RECEIVER_COLORS = {
     'Iris':    ('#be185d', '#fce7f3'),   # pink
     'Other':   ('#57534e', '#f5f5f4'),   # stone
 }
-METHOD_COLORS = {
-    'KPay': ('#1d4ed8', '#dbeafe'),      # blue
-    'Cash': ('#047857', '#d1fae5'),      # green
-}
+
 
 def get_myanmar_now():
     """Returns a datetime object set explicitly to Myanmar Time (UTC +6:30)"""
@@ -1144,7 +1140,6 @@ def _income_rows(month, by):
             'price': o.total_price or 0,
             'fee': o.delivery_fee or 0,
             'receiver': o.received_by or '',
-            'method': o.payment_method or '',
             'photo': cloud_thumb(photo, 120) if photo else '',
         })
     return rows
@@ -1154,8 +1149,7 @@ def _income_summary(rows):
     fee_total = sum(r['fee'] for r in rows)
     combos = {}
     for r in rows:
-        key = (r['receiver'], r['method'])
-        c = combos.setdefault(key, {'receiver': r['receiver'], 'method': r['method'], 'count': 0, 'amount': 0})
+        c = combos.setdefault(r['receiver'], {'receiver': r['receiver'], 'count': 0, 'amount': 0})
         c['count'] += 1
         c['amount'] += r['price'] + r['fee']
     return {
