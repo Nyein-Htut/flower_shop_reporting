@@ -90,10 +90,6 @@
         <div class="text-right text-[11px] text-stone-500">{{ r.fee if r.fee else '—' }}</div>
         <div class="text-right space-y-0.5">
           <div class="text-[11px] font-bold" style="color:#047857">{{ r.payment_date or '—' }}</div>
-          <div>
-            <span class="inc-badge" style="color:{{ rc[0] }};background:{{ rc[1] }}">{{ r.receiver or '—' }}</span>
-            <span class="inc-badge" style="color:{{ mc[0] }};background:{{ mc[1] }}">{{ r.method or '—' }}</span>
-          </div>
         </div>
       </div>
     {% else %}
