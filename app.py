@@ -1091,16 +1091,15 @@ def toggle_payment(order_id):
 
     if is_paid:
         who = (data.get('received_by') or '').strip()
-        method = (data.get('payment_method') or '').strip()
-        if who not in PAYMENT_RECEIVERS or method not in PAYMENT_METHODS:
+        if who not in PAYMENT_RECEIVERS:
             db.session.remove()
-            return jsonify({'success': False, 'error': 'Choose who received it and the payment method'}), 400
+            return jsonify({'success': False, 'error': 'Choose who received it'}), 400
         pay_date = (data.get('payment_date') or '').strip()
         if not re.fullmatch(r'\d{4}-\d{2}-\d{2}', pay_date):
             pay_date = get_myanmar_now().strftime('%Y-%m-%d')
         order.is_paid = True
         order.received_by = who
-        order.payment_method = method
+        order.payment_method = ''
         order.payment_date = pay_date
     else:
         order.is_paid = False
