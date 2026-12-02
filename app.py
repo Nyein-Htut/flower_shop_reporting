@@ -143,6 +143,48 @@ class Wrapper(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     name = db.Column(db.String(100), nullable=False, unique=True)
 
+EXPENSE_COLORS = ['#8b5cf6', '#10b981', '#64748b', '#d4a017',
+                  '#ea7a2b', '#db2777', '#2563eb', '#65a30d']
+
+
+class ExpenseCategory(db.Model):
+    """Main expense category. Managed by the manager (Chinese + Burmese name)."""
+    __tablename__ = 'expense_categories'
+    id = db.Column(db.Integer, primary_key=True)
+    name_zh = db.Column(db.String(100), nullable=False, default='')
+    name_my = db.Column(db.String(100), nullable=False, default='')
+    color = db.Column(db.String(20), default='#a8a29e')
+
+    subs = db.relationship(
+        'ExpenseSubCategory', backref='category',
+        cascade='all, delete-orphan', lazy='selectin',
+        order_by='ExpenseSubCategory.id'
+    )
+
+
+class ExpenseSubCategory(db.Model):
+    __tablename__ = 'expense_sub_categories'
+    id = db.Column(db.Integer, primary_key=True)
+    category_id = db.Column(db.Integer, db.ForeignKey('expense_categories.id'), nullable=False)
+    name_zh = db.Column(db.String(100), nullable=False, default='')
+    name_my = db.Column(db.String(100), nullable=False, default='')
+
+
+class Expense(db.Model):
+    __tablename__ = 'expenses'
+    id = db.Column(db.Integer, primary_key=True)
+    date = db.Column(db.String(50), nullable=False, index=True,
+                     default=lambda: get_myanmar_now().strftime('%Y-%m-%d'))
+    amount = db.Column(db.Integer, nullable=False, default=0)
+    category_id = db.Column(db.Integer, db.ForeignKey('expense_categories.id', ondelete='SET NULL'), nullable=True)
+    sub_category_id = db.Column(db.Integer, db.ForeignKey('expense_sub_categories.id', ondelete='SET NULL'), nullable=True)
+    remarks = db.Column(db.Text, default='')
+    created_by = db.Column(db.String(20), default='')   # 'manager' / 'staff'
+
+    category = db.relationship('ExpenseCategory', lazy='joined')
+    sub_category = db.relationship('ExpenseSubCategory', lazy='joined')
+
+
 def ensure_schema():
     """Creates the wrappers table and adds the new columns on existing databases.
     Safe to run on every startup (IF NOT EXISTS)."""
