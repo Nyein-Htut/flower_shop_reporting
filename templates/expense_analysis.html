@@ -1,0 +1,480 @@
+{% extends "base.html" %}
+
+{% block title %}支出分析 — Iris Flower{% endblock %}
+
+{% block content %}
+{# Needs: data{revenue,expenses,profit,count,categories[{id,name,name_my,color,total,count,subs[]}]},
+   view_mode, selected_day, selected_month, selected_year, period_value, available_years #}
+
+<style>
+:root{
+    --ea-line:#e7e5e4;
+    --ea-latte:#f3e7d9;
+    --ea-ease:cubic-bezier(.22,1.35,.36,1);
+    --ea-green:#2fb585;
+    --ea-coral:#ff8a72;
+    --ea-blue:#5ba7e5;
+}
+@keyframes ea-rise { from{opacity:0; transform:translateY(18px) scale(.98);} to{opacity:1; transform:none;} }
+@keyframes ea-pop  { 0%{transform:scale(.85); opacity:0;} 100%{transform:scale(1); opacity:1;} }
+@keyframes ea-row  { from{opacity:0; transform:translateX(-12px);} to{opacity:1; transform:none;} }
+
+.ea-card{
+    background:#fff; border:1px solid var(--ea-line); border-radius:26px;
+    box-shadow:0 2px 10px rgba(28,25,23,.05), 0 20px 40px -24px rgba(28,25,23,.12);
+    animation:ea-rise .6s var(--ea-ease) both;
+}
+.ea-d1{animation-delay:.05s} .ea-d2{animation-delay:.12s} .ea-d3{animation-delay:.2s} .ea-d4{animation-delay:.28s}
+
+/* ---------- KPI cards ---------- */
+.ea-kpi{
+    position:relative; overflow:hidden; border-radius:22px; padding:16px 18px;
+    background:#fff; border:1px solid var(--ea-line);
+    box-shadow:0 2px 10px rgba(28,25,23,.05);
+    animation:ea-rise .6s var(--ea-ease) both;
+    transition:transform .3s var(--ea-ease), box-shadow .3s ease;
+}
+.ea-kpi:hover{ transform:translateY(-3px); box-shadow:0 16px 30px -12px rgba(28,25,23,.18); }
+.ea-kpi::before{
+    content:""; position:absolute; inset:0 auto 0 0; width:5px; background:var(--kc);
+}
+.ea-kpi::after{
+    content:""; position:absolute; right:-30px; top:-30px; width:110px; height:110px; border-radius:50%;
+    background:radial-gradient(circle, var(--kc) 0%, transparent 70%); opacity:.14;
+}
+.ea-kpi-label{ font-size:11px; font-weight:700; letter-spacing:.06em; color:#a8a29e; text-transform:uppercase; }
+.ea-kpi-num{ font-size:26px; font-weight:800; color:#1c1917; margin-top:6px; letter-spacing:-.01em;
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+.ea-kpi-num small{ font-size:12px; font-weight:600; color:#a8a29e; margin-left:4px; }
+
+/* ---------- donut ---------- */
+.ea-donut-wrap{ position:relative; width:100%; max-width:340px; aspect-ratio:1/1; margin:0 auto; transition:transform .25s ease, opacity .25s ease; }
+.ea-donut-wrap.swap{ transform:scale(.9) rotate(-8deg); opacity:.15; }
+.ea-center{
+    position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center;
+    pointer-events:none; text-align:center; padding:0 22%;
+}
+.ea-center .c-name{ font-size:13px; font-weight:700; color:#78716c; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ea-center .c-bar{ width:34px; height:3px; border-radius:9px; margin:6px 0 8px; background:var(--cc,#d3b497); transition:background .3s ease; }
+.ea-center .c-amt{ font-size:28px; font-weight:800; color:#1c1917; line-height:1; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif; }
+.ea-center .c-amt small{ font-size:11px; font-weight:600; color:#a8a29e; margin-left:3px; }
+.ea-center .c-pct{ margin-top:8px; font-size:14px; font-weight:800; color:var(--cc,#a8a29e); transition:color .3s ease; }
+.ea-center-in{ animation:ea-pop .35s var(--ea-ease) both; }
+
+/* ---------- breadcrumb ---------- */
+.ea-crumb{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-height:34px; }
+.ea-crumb button{
+    display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:7px 13px;
+    border-radius:9999px; border:1px solid var(--ea-line); background:#fff; color:#57534e; cursor:pointer;
+    transition:background-color .15s ease, transform .15s var(--ea-ease);
+}
+.ea-crumb button:hover{ background:var(--ea-latte); transform:translateX(-2px); }
+.ea-crumb .tag{ font-size:12px; font-weight:800; padding:7px 14px; border-radius:9999px; color:#fff; animation:ea-pop .35s var(--ea-ease) both; }
+
+/* ---------- list rows ---------- */
+.ea-row{
+    display:block; width:100%; text-align:left; padding:12px 12px 10px; border-radius:18px; cursor:pointer;
+    border:1.5px solid transparent; background:transparent; animation:ea-row .45s var(--ea-ease) both;
+    transition:background-color .2s ease, border-color .2s ease, transform .2s var(--ea-ease);
+}
+.ea-row:hover{ background:#faf7f3; }
+.ea-row:active{ transform:scale(.985); }
+.ea-row.sel{ background:color-mix(in srgb, var(--rc) 9%, white); border-color:color-mix(in srgb, var(--rc) 45%, white); }
+.ea-dot{ width:10px; height:10px; border-radius:9999px; flex-shrink:0; background:var(--rc); box-shadow:0 0 0 4px color-mix(in srgb, var(--rc) 18%, transparent); }
+.ea-ico{
+    width:42px; height:42px; border-radius:14px; flex-shrink:0; display:flex; align-items:center; justify-content:center;
+    font-size:17px; font-weight:800; color:var(--rc); background:color-mix(in srgb, var(--rc) 16%, white);
+    font-family:'Noto Sans SC','Noto Sans Myanmar',sans-serif;
+}
+.ea-track{ height:7px; border-radius:9999px; background:#f3f1ee; margin-top:10px; overflow:hidden; }
+.ea-fill{ height:100%; width:0; border-radius:9999px; background:linear-gradient(90deg, color-mix(in srgb, var(--rc) 70%, white), var(--rc)); transition:width .9s cubic-bezier(.22,1,.36,1); }
+.ea-chev{ width:16px; height:16px; color:#c7c2be; flex-shrink:0; transition:transform .2s ease, color .2s ease; }
+.ea-row:hover .ea-chev{ transform:translateX(3px); color:#78716c; }
+
+/* ---------- toast ---------- */
+.ea-toast{
+    position:fixed; left:50%; bottom:40px; transform:translate(-50%,14px); z-index:90;
+    background:rgba(28,25,23,.92); color:#fff; padding:10px 18px; border-radius:9999px; font-size:12.5px; font-weight:600;
+    opacity:0; pointer-events:none; transition:opacity .2s ease, transform .2s ease;
+}
+.ea-toast.show{ opacity:1; transform:translate(-50%,0); }
+</style>
+
+{% set total_exp = data.expenses %}
+
+<div class="max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-24 space-y-5 font-sans">
+
+    <!-- ===================== header + period ===================== -->
+    <div>
+        <h1 class="text-2xl sm:text-3xl font-semibold text-stone-900 font-serif">收支分析</h1>
+        <p class="text-xs text-stone-400 uppercase tracking-wider mt-1">Revenue · Expenses · Net Profit</p>
+    </div>
+
+    <section class="ea-card ea-d1 p-4 space-y-3">
+        <span class="text-[11px] font-semibold text-stone-400 uppercase tracking-wider">📅 筛选周期</span>
+        <div class="flex items-center gap-2">
+            <div class="flex shrink-0 rounded-xl overflow-hidden border border-stone-200 text-xs font-semibold">
+                {% for v, label in [('day','日'),('month','月'),('year','年')] %}
+                <button type="button" onclick="eaGo({view:'{{ v }}'})"
+                    class="px-4 py-3 transition-all {% if view_mode == v %}bg-stone-900 text-white{% else %}bg-white text-stone-500 hover:bg-stone-50{% endif %}">{{ label }}</button>
+                {% endfor %}
+            </div>
+            <button type="button" id="eaDateBtn" class="wp-trigger text-xs p-3 flex-1 min-w-0" onclick="eaPickDate()">
+                <span class="truncate">{{ period_value }}</span>
+                <svg class="w-4 h-4 wp-trigger-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+            </button>
+        </div>
+    </section>
+
+    <!-- ===================== KPI cards ===================== -->
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div class="ea-kpi ea-d1" style="--kc:var(--ea-green)">
+            <div class="ea-kpi-label">总营业额 · Revenue</div>
+            <div class="ea-kpi-num"><span data-count="{{ data.revenue }}">0</span><small>MMK</small></div>
+        </div>
+        <div class="ea-kpi ea-d2" style="--kc:var(--ea-coral)">
+            <div class="ea-kpi-label">总支出 · Expenses</div>
+            <div class="ea-kpi-num"><span data-count="{{ data.expenses }}">0</span><small>MMK</small></div>
+        </div>
+        <div class="ea-kpi ea-d3" style="--kc:{{ 'var(--ea-blue)' if data.profit >= 0 else '#e11d48' }}">
+            <div class="ea-kpi-label">净利润 · Net Profit</div>
+            <div class="ea-kpi-num" style="{% if data.profit < 0 %}color:#e11d48{% endif %}"><span data-count="{{ data.profit }}">0</span><small>MMK</small></div>
+            {% if data.revenue > 0 %}
+            <div class="mt-2 inline-block text-[10px] font-bold px-2 py-0.5 rounded-full {{ 'bg-sky-50 text-sky-700' if data.profit >= 0 else 'bg-rose-50 text-rose-600' }}">
+                利润率 {{ (data.profit / data.revenue * 100) | round(1) }}%
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- ===================== revenue vs expenses ===================== -->
+    <section class="ea-card ea-d2 p-5 sm:p-6">
+        <h2 class="text-lg font-bold text-stone-900 font-serif">营业额与支出对比 (Revenue vs Expenses)</h2>
+        <p class="text-xs text-stone-400 mt-1">{{ period_value }}</p>
+        <div class="relative h-72 mt-4"><canvas id="compareChart"></canvas></div>
+    </section>
+
+    <!-- ===================== expense analysis ===================== -->
+    <section class="ea-card ea-d3 p-5 sm:p-6">
+        <h2 class="text-lg font-bold text-stone-900 font-serif">支出分析 (Expense Analysis)</h2>
+        <p class="text-xs text-stone-400 mt-1">{{ period_value }} · {{ data.count }} 笔支出 · {{ "{:,}".format(total_exp) }} MMK（不含车费）</p>
+
+        {% if data.categories and total_exp > 0 %}
+        <div class="mt-5 ea-crumb" id="eaCrumb"></div>
+
+        <div class="ea-donut-wrap mt-3" id="eaDonutWrap">
+            <canvas id="donutChart"></canvas>
+            <div class="ea-center" id="eaCenter"></div>
+        </div>
+
+        <p class="text-center text-[11px] text-stone-400 mt-4 leading-relaxed" id="eaHint">
+            点击类别查看 · 再点一次进入子类别<br>(Tap to select · tap again for sub-categories)
+        </p>
+
+        <div class="mt-4 space-y-1" id="eaList"></div>
+        {% else %}
+        <div class="text-center py-16 text-stone-400 italic text-sm" style="border:1.5px dashed rgba(176,137,104,.35);border-radius:22px;background:rgba(255,252,248,.5);margin-top:18px">
+            <span style="display:block;font-size:30px;margin-bottom:6px;font-style:normal;">🌸</span>该时间段暂无支出记录。
+        </div>
+        {% endif %}
+    </section>
+</div>
+
+<div class="ea-toast" id="eaToast"></div>
+
+<script>
+const EA = {
+    revenue: {{ data.revenue | tojson | safe }},
+    expenses: {{ data.expenses | tojson | safe }},
+    profit: {{ data.profit | tojson | safe }},
+    cats: {{ data.categories | tojson | safe }}
+};
+const EA_VIEW = {{ view_mode | tojson | safe }};
+const EA_DAY = {{ selected_day | tojson | safe }};
+const EA_MONTH = {{ selected_month | tojson | safe }};
+const EA_YEAR = {{ selected_year | tojson | safe }};
+const EA_YEARS = {{ available_years | tojson | safe }};
+const EA_QUICK = '<div class="wp-quick-btn" data-offset="0">今天</div><div class="wp-quick-btn" data-offset="-1">昨天</div><div class="wp-quick-btn" data-offset="-7">一周前</div>';
+const $e = (id) => document.getElementById(id);
+const fmt = (n) => Number(n || 0).toLocaleString();
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+/* ================= period filter ================= */
+function eaGo(over) {
+    const p = new URLSearchParams(Object.assign({ view: EA_VIEW, day: EA_DAY, month: EA_MONTH, year: EA_YEAR }, over || {}));
+    location.href = '/expense-analysis?' + p.toString();
+}
+function eaPickDate() {
+    if (EA_VIEW === 'day') openDateWheelPicker({ title: '选择日期', quickHtml: EA_QUICK, initialValue: EA_DAY, onConfirm: (v) => eaGo({ day: v }) });
+    else if (EA_VIEW === 'month') openMonthWheelPicker({ title: '选择月份', initialValue: EA_MONTH, onConfirm: (v) => eaGo({ month: v }) });
+    else openYearListPicker({ title: '选择年份', years: EA_YEARS, initialValue: EA_YEAR, onConfirm: (v) => eaGo({ year: v }) });
+}
+
+/* ================= toast ================= */
+let _tt = null;
+function eaToast(msg) {
+    const el = $e('eaToast'); el.textContent = msg; el.classList.add('show');
+    clearTimeout(_tt); _tt = setTimeout(() => el.classList.remove('show'), 1600);
+}
+
+/* ================= count-up numbers ================= */
+function countUp(el, to, ms = 1100) {
+    const start = performance.now();
+    const neg = to < 0, target = Math.abs(to);
+    (function tick(now) {
+        const p = Math.min(1, (now - start) / ms);
+        const e = 1 - Math.pow(1 - p, 4);
+        el.textContent = (neg ? '-' : '') + fmt(Math.round(target * e));
+        if (p < 1) requestAnimationFrame(tick);
+    })(start);
+}
+document.querySelectorAll('[data-count]').forEach(el => countUp(el, Number(el.dataset.count)));
+
+/* ================= colour helpers ================= */
+function mix(hex, t) {   // mix with white (t = 0..1)
+    const n = parseInt((hex || '#a8a29e').replace('#', ''), 16);
+    const r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    const f = (c) => Math.round(c + (255 - c) * t);
+    return `rgb(${f(r)},${f(g)},${f(b)})`;
+}
+function subColors(base, n) {
+    return Array.from({ length: n }, (_, i) => mix(base, n === 1 ? 0 : (i * 0.6) / (n - 1)));
+}
+
+/* ================= revenue vs expenses bar chart ================= */
+(function () {
+    const cv = $e('compareChart');
+    if (!cv) return;
+    const vals = [EA.revenue, EA.expenses, EA.profit];
+    const cols = ['#2fb585', '#ff8a72', EA.profit >= 0 ? '#5ba7e5' : '#e11d48'];
+    const top = Math.max(EA.revenue, EA.expenses, Math.abs(EA.profit), 1);
+    const ghostMax = top * 1.15;
+
+    const valueLabels = {
+        id: 'valueLabels',
+        afterDatasetsDraw(chart) {
+            const { ctx } = chart;
+            const meta = chart.getDatasetMeta(1);
+            ctx.save();
+            ctx.font = '800 12px -apple-system, "Segoe UI", sans-serif';
+            ctx.textAlign = 'center';
+            meta.data.forEach((bar, i) => {
+                const v = vals[i];
+                const prog = bar.height ? 1 : 0;
+                ctx.globalAlpha = prog;
+                ctx.fillStyle = cols[i];
+                const y = v >= 0 ? bar.y - 8 : bar.y + 18;
+                ctx.fillText(fmt(v), bar.x, y);
+            });
+            ctx.restore();
+        }
+    };
+
+    new Chart(cv, {
+        type: 'bar',
+        data: {
+            labels: [['营业额', 'Revenue'], ['支出', 'Expenses'], ['净利润', 'Net Profit']],
+            datasets: [
+                { data: [ghostMax, ghostMax, ghostMax], backgroundColor: ['rgba(47,181,133,.10)', 'rgba(255,138,114,.10)', 'rgba(91,167,229,.10)'],
+                  borderRadius: 22, borderSkipped: false, grouped: false, order: 2, barPercentage: .5, categoryPercentage: .9 },
+                { data: vals, backgroundColor: cols, borderRadius: 22, borderSkipped: false, grouped: false, order: 1,
+                  barPercentage: .5, categoryPercentage: .9 }
+            ]
+        },
+        options: {
+            responsive: true, maintainAspectRatio: false,
+            layout: { padding: { top: 22 } },
+            animation: { duration: 1300, easing: 'easeOutElastic' },
+            animations: { y: { duration: 1100, easing: 'easeOutQuart', from: (c) => c.chart.scales.y.getPixelForValue(0) } },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: '#1c1917', padding: 12, cornerRadius: 12, displayColors: false,
+                    filter: (item) => item.datasetIndex === 1,
+                    callbacks: { label: (c) => fmt(c.raw) + ' MMK' }
+                }
+            },
+            scales: {
+                x: { grid: { display: false }, border: { display: false }, ticks: { color: '#78716c', font: { size: 12, weight: '600' }, maxRotation: 0 } },
+                y: { suggestedMax: ghostMax, grid: { color: '#f3f1ee' }, border: { display: false }, ticks: { color: '#a8a29e', font: { size: 11 }, callback: (v) => fmt(v), maxTicksLimit: 5 } }
+            }
+        },
+        plugins: [valueLabels]
+    });
+})();
+
+/* ================= donut: categories <-> sub-categories ================= */
+(function () {
+    const cv = $e('donutChart');
+    if (!cv || !EA.cats.length) return;
+
+    const S = { level: 'cat', parent: null, sel: -1, items: [] };
+
+    function itemsFor() {
+        if (S.level === 'cat') {
+            return EA.cats.map(c => ({ ...c, label: c.name, color: c.color || '#a8a29e', hasSubs: c.subs && c.subs.length > 0 }));
+        }
+        const cols = subColors(S.parent.color || '#a8a29e', S.parent.subs.length);
+        return S.parent.subs.map((s, i) => ({ ...s, label: s.name, color: cols[i], hasSubs: false }));
+    }
+    const sum = () => S.items.reduce((a, b) => a + b.total, 0) || 1;
+    const pct = (v) => Math.round(v / sum() * 100);
+
+    /* percent labels inside the ring */
+    const sliceLabels = {
+        id: 'sliceLabels',
+        afterDatasetsDraw(chart) {
+            const { ctx } = chart;
+            ctx.save();
+            ctx.font = '800 12px -apple-system, "Segoe UI", sans-serif';
+            ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+            ctx.shadowColor = 'rgba(0,0,0,.25)'; ctx.shadowBlur = 3;
+            chart.getDatasetMeta(0).data.forEach((arc, i) => {
+                const p = pct(S.items[i].total);
+                if (p < 6) return;
+                const pt = arc.getCenterPoint();
+                ctx.fillStyle = '#fff';
+                ctx.fillText(p + '%', pt.x, pt.y);
+            });
+            ctx.restore();
+        }
+    };
+
+    const chart = new Chart(cv, {
+        type: 'doughnut',
+        data: { labels: [], datasets: [{ data: [], backgroundColor: [], borderColor: '#fff', borderWidth: 4, borderRadius: 12, spacing: 2, offset: [], hoverOffset: 8 }] },
+        options: {
+            responsive: true, maintainAspectRatio: true, cutout: '62%',
+            layout: { padding: 18 },
+            animation: { animateRotate: true, animateScale: true, duration: 1000, easing: 'easeOutQuart' },
+            onClick: (evt, els) => { if (els.length) handle(els[0].index); else clearSel(); },
+            onHover: (evt, els) => { evt.native.target.style.cursor = els.length ? 'pointer' : 'default'; },
+            plugins: {
+                legend: { display: false },
+                tooltip: {
+                    backgroundColor: '#1c1917', padding: 12, cornerRadius: 12, titleFont: { size: 13, weight: '700' }, bodyFont: { size: 13 },
+                    boxPadding: 6, usePointStyle: false,
+                    callbacks: { title: (c) => S.items[c[0].dataIndex].label, label: (c) => ' ' + S.items[c.dataIndex].label + ': ' + fmt(c.raw) + ' MMK' }
+                }
+            }
+        },
+        plugins: [sliceLabels]
+    });
+
+    /* ---------- render pieces ---------- */
+    function applyChart(reset) {
+        const ds = chart.data.datasets[0];
+        chart.data.labels = S.items.map(i => i.label);
+        ds.data = S.items.map(i => i.total);
+        ds.backgroundColor = S.items.map(i => i.color);
+        ds.offset = S.items.map((_, i) => i === S.sel ? 16 : 0);
+        if (reset) chart.reset();
+        chart.update();
+    }
+
+    function renderCenter() {
+        const c = $e('eaCenter');
+        let name = '总支出', amt = EA.expenses, p = '100%', color = '#d3b497';
+        if (S.sel >= 0) {
+            const it = S.items[S.sel];
+            name = it.label; amt = it.total; p = pct(it.total) + '%'; color = it.color;
+        } else if (S.level === 'sub') {
+            name = S.parent.name; amt = S.parent.total; p = '100%'; color = S.parent.color;
+        }
+        c.style.setProperty('--cc', color);
+        c.innerHTML = `<div class="ea-center-in" style="display:flex;flex-direction:column;align-items:center;max-width:100%">
+            <div class="c-name">${esc(name)}</div><div class="c-bar"></div>
+            <div class="c-amt">${fmt(amt)}<small>MMK</small></div>
+            <div class="c-pct">${p}</div></div>`;
+    }
+
+    function renderCrumb() {
+        const c = $e('eaCrumb');
+        if (S.level === 'cat') {
+            c.innerHTML = `<span class="tag" style="background:#78716c">全部类别 All</span>`;
+        } else {
+            c.innerHTML = `<button type="button" id="eaBack">← 返回 Back</button>
+                <span class="tag" style="background:${S.parent.color}">${esc(S.parent.name)}${S.parent.name_my ? ' · ' + esc(S.parent.name_my) : ''}</span>`;
+            $e('eaBack').onclick = goBack;
+        }
+    }
+
+    function renderList() {
+        const list = $e('eaList');
+        list.innerHTML = S.items.map((it, i) => `
+            <button type="button" class="ea-row ${i === S.sel ? 'sel' : ''}" data-i="${i}" style="--rc:${it.color};animation-delay:${i * 60}ms">
+                <div class="flex items-center gap-3">
+                    <span class="ea-dot"></span>
+                    <span class="ea-ico">${esc((it.label || '?').slice(0, 1))}</span>
+                    <div class="min-w-0 flex-1">
+                        <div class="text-sm font-bold text-stone-900 truncate">${esc(it.label)}</div>
+                        <div class="text-[11px] text-stone-400 truncate">${it.name_my ? esc(it.name_my) + ' · ' : ''}${it.count} 笔</div>
+                    </div>
+                    <div class="text-right shrink-0">
+                        <div class="text-sm font-extrabold text-stone-900" style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif">${fmt(it.total)}</div>
+                        <div class="text-[11px] font-bold" style="color:${it.color}">${pct(it.total)}%</div>
+                    </div>
+                    ${it.hasSubs ? '<svg class="ea-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>' : ''}
+                </div>
+                <div class="ea-track"><div class="ea-fill" data-w="${pct(it.total)}"></div></div>
+            </button>`).join('');
+        list.querySelectorAll('.ea-row').forEach(r => r.onclick = () => handle(Number(r.dataset.i)));
+        requestAnimationFrame(() => requestAnimationFrame(() => {
+            list.querySelectorAll('.ea-fill').forEach(f => f.style.width = f.dataset.w + '%');
+        }));
+    }
+
+    function refreshAll(reset) {
+        applyChart(reset); renderCenter(); renderCrumb();
+        const list = $e('eaList');
+        // update selection state without re-animating rows
+        list.querySelectorAll('.ea-row').forEach(r => r.classList.toggle('sel', Number(r.dataset.i) === S.sel));
+    }
+
+    /* ---------- interactions ---------- */
+    function handle(i) {
+        const it = S.items[i];
+        if (S.sel === i) {                       // second tap
+            if (S.level === 'cat') {
+                if (it.hasSubs) drill(it); else eaToast('「' + it.label + '」没有子类别');
+            }
+            return;
+        }
+        S.sel = i;
+        refreshAll(false);
+        if (S.level === 'cat' && it.hasSubs) $e('eaHint').textContent = '再点一次查看「' + it.label + '」的子类别';
+        else $e('eaHint').innerHTML = '点击类别查看 · 再点一次进入子类别<br>(Tap to select · tap again for sub-categories)';
+    }
+    function clearSel() {
+        if (S.sel < 0) return;
+        S.sel = -1; refreshAll(false);
+    }
+
+    function swap(mutate) {
+        const wrap = $e('eaDonutWrap');
+        wrap.classList.add('swap');
+        setTimeout(() => {
+            mutate();
+            S.items = itemsFor();
+            renderList();
+            applyChart(true); renderCenter(); renderCrumb();
+            wrap.classList.remove('swap');
+        }, 230);
+    }
+    function drill(cat) {
+        swap(() => { S.level = 'sub'; S.parent = cat; S.sel = -1; });
+        $e('eaHint').innerHTML = '点击子类别查看详情<br>(Tap a sub-category for details)';
+    }
+    function goBack() {
+        const prev = EA.cats.findIndex(c => c.id === S.parent.id);
+        swap(() => { S.level = 'cat'; S.parent = null; S.sel = prev; });
+        $e('eaHint').innerHTML = '点击类别查看 · 再点一次进入子类别<br>(Tap to select · tap again for sub-categories)';
+    }
+
+    /* ---------- init ---------- */
+    S.items = itemsFor();
+    renderList(); renderCrumb();
+    applyChart(false); renderCenter();
+})();
+</script>
+{% endblock %}
