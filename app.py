@@ -1572,6 +1572,84 @@ def expenses_delete(eid):
     db.session.delete(e)
     return _exp_commit('EXPENSE DELETE ERROR:') or jsonify({'success': True})
 
+@app.route('/expense-analysis')
+@manager_required
+def expense_analysis():
+    view_mode, filter_value, selected_day, selected_month, selected_year = _parse_daily_filters('month')
+
+    if view_mode == 'day':
+        o_cond, e_cond = (Order.date == filter_value), (Expense.date == filter_value)
+    else:
+        like = f"{filter_value}%"
+        o_cond, e_cond = Order.date.like(like), Expense.date.like(like)
+
+    # Revenue = bouquet totals of all orders in the period (same basis as the Monthly report;
+    # delivery fee is NOT included). To count paid orders only, add: .filter(Order.is_paid.is_(True))
+    revenue = db.session.query(db.func.coalesce(db.func.sum(Order.total_price), 0)).filter(o_cond).scalar() or 0
+    rows = Expense.query.filter(e_cond).all()
+
+    cats = {}
+    for e in rows:
+        c, s = e.category, e.sub_category
+        ckey = c.id if c else 0
+        cat = cats.get(ckey)
+        if cat is None:
+            cat = cats[ckey] = {
+                'id': ckey,
+                'name': (c.name_zh or c.name_my) if c else '其他',
+                'name_my': (c.name_my if c else '') or '',
+                'color': (c.color if c and c.color else '#a8a29e'),
+                'total': 0, 'count': 0, 'subs': {},
+            }
+        amt = e.amount or 0
+        cat['total'] += amt
+        cat['count'] += 1
+
+        skey = s.id if s else 0
+        sub = cat['subs'].get(skey)
+        if sub is None:
+            sub = cat['subs'][skey] = {
+                'id': skey,
+                'name': (s.name_zh or s.name_my) if s else '未选子类别',
+                'name_my': (s.name_my if s else '') or '',
+                'total': 0, 'count': 0,
+            }
+        sub['total'] += amt
+        sub['count'] += 1
+
+    categories = []
+    for cat in cats.values():
+        subs = sorted(cat['subs'].values(), key=lambda x: x['total'], reverse=True)
+        # a category whose entries have no real sub-category can't be drilled into
+        if len(subs) == 1 and subs[0]['id'] == 0:
+            subs = []
+        cat['subs'] = subs
+        categories.append(cat)
+    categories.sort(key=lambda x: x['total'], reverse=True)
+
+    total_expenses = sum(c['total'] for c in categories)
+
+    years = set(_available_years())
+    years |= {r[0][:4] for r in db.session.query(Expense.date).distinct().all() if r[0] and len(r[0]) >= 4}
+    years.add(get_myanmar_now().strftime('%Y'))
+
+    data = {
+        'revenue': revenue,
+        'expenses': total_expenses,
+        'profit': revenue - total_expenses,
+        'count': len(rows),
+        'categories': categories,
+    }
+    db.session.remove()
+
+    return render_template(
+        'expense_analysis.html', active_page='expense_analysis', data=data,
+        view_mode=view_mode, selected_day=selected_day,
+        selected_month=selected_month, selected_year=selected_year,
+        period_value={'day': selected_day, 'month': selected_month, 'year': selected_year}[view_mode],
+        available_years=sorted(years, reverse=True)
+    )
+    
 @app.route('/health')
 def health():
     return "OK", 200
