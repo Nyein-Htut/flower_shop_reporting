@@ -1175,7 +1175,7 @@ def income():
     db.session.remove()
     return render_template(
         'income.html', active_page='income', by=by, month=month, rows=rows, summary=summary,
-        receiver_colors=RECEIVER_COLORS, method_colors=METHOD_COLORS
+        receiver_colors=RECEIVER_COLORS
     )
 
 @app.route('/income/export')
@@ -1186,9 +1186,9 @@ def income_export():
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(['Payment Date', 'Order Date', 'Customer', 'Price (MMK)', 'Delivery Fee (MMK)',
-                'Received By', 'Method'])
+                'Received By'])
     for r in rows:
-        w.writerow([r['payment_date'], r['date'], r['customer'], r['price'], r['fee'], r['receiver'], r['method']])
+        w.writerow([r['payment_date'], r['date'], r['customer'], r['price'], r['fee'], r['receiver']])
     mem = io.BytesIO(('\ufeff' + buf.getvalue()).encode('utf-8'))
     return send_file(mem, mimetype='text/csv', as_attachment=True,
                      download_name=f"Iris_Flower_Income_{month}.csv")
