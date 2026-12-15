@@ -483,6 +483,8 @@ def _serialize_order_for_export(o):
                 'paper_color': it.paper_color or '',
                 'wrapped_by': it.wrapped_by or '',
                 'has_cake': bool(it.has_cake),
+                'photo_url': it.photo_url or '',                                  
+                'cake_photo_url': (it.cake_photo_url or '') if it.has_cake else '',  
             }
             for it in o.items
         ],
