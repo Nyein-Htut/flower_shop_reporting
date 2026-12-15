@@ -1227,8 +1227,52 @@ async function fetchOrdersForExport(params) {
     return res.json();
 }
 
+/* ---------- order report PDF (Memory Cake style) ---------- */
+function wpCloudThumb(url, size) {
+    if (url && url.includes('res.cloudinary.com') && url.includes('/upload/')) {
+        return url.replace('/upload/', `/upload/c_fill,g_auto,w_${size},h_${size},q_auto,f_jpg/`);
+    }
+    return url;
+}
+
+function wpLoadImageAsJpeg(url, size = 240) {
+    return new Promise(resolve => {
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+            try {
+                const c = document.createElement('canvas');
+                c.width = size; c.height = size;
+                const ctx = c.getContext('2d');
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(0, 0, size, size);
+                const s = Math.max(size / img.width, size / img.height);
+                const w = img.width * s, h = img.height * s;
+                ctx.drawImage(img, (size - w) / 2, (size - h) / 2, w, h);
+                resolve(c.toDataURL('image/jpeg', 0.85));
+            } catch (e) { resolve(null); }
+        };
+        img.onerror = () => resolve(null);
+        img.src = wpCloudThumb(url, size);
+    });
+}
+
+async function wpPreloadImages(urls, concurrency = 6) {
+    const unique = [...new Set((urls || []).filter(Boolean))];
+    const out = {};
+    let i = 0;
+    async function worker() {
+        while (i < unique.length) {
+            const u = unique[i++];
+            out[u] = await wpLoadImageAsJpeg(u);
+        }
+    }
+    await Promise.all(Array.from({ length: Math.min(concurrency, unique.length) }, worker));
+    return out;
+}
+
 async function renderOrderCardsPDF(opts) {
-    const { ordersByDay, filename, showPayment, emptyMessage, onProgress } = opts;
+    const { ordersByDay, filename, showPayment, emptyMessage, periodLabel } = opts;
     if (typeof window.jspdf === 'undefined') {
         alert('PDF 组件加载失败，请检查网络连接后重试。\n(PDF library failed to load — check your network connection and try again.)');
         return;
@@ -1236,161 +1280,224 @@ async function renderOrderCardsPDF(opts) {
     const { jsPDF } = window.jspdf;
     const pdf = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
 
-    const pageW = 210, pageH = 297, margin = 10, gap = 5;
+    const pageW = 210, pageH = 297, margin = 12;
     const usableW = pageW - margin * 2;
-    const usableH = pageH - margin * 2;
-    const columns = 2;
-    const cardW = (usableW - gap * (columns - 1)) / columns;
+    const bottom = pageH - margin - 6;           // keep room for the page number
+    const PHOTO = 22, PHOTO_GAP = 2, PRICE_W = 30, DAY_H = 11;
 
+    const BURGUNDY = [110, 31, 48];
+    const INK = [33, 28, 26];
+    const MUTED = [128, 120, 114];
+    const LINE = [226, 221, 215];
+    const REMARK = [150, 45, 70];
+    const PAID = [4, 120, 87];
+    const UNPAID = [180, 83, 9];
+
+    const num = (v) => Number(v || 0).toLocaleString();
+
+    // ---- fonts + photos ----
     const allTextParts = [];
+    const photoUrls = [];
     (ordersByDay || []).forEach(g => (g.orders || []).forEach(o => {
-        allTextParts.push(o.customer, o.address, o.source, o.wrapped_by, o.payment_date, o.received_by, o.payment_method);
-        (o.items || []).forEach(it => allTextParts.push(it.item_name, it.remarks));
+        allTextParts.push(o.customer, o.address, o.source, o.received_by, o.time);
+        (o.items || []).forEach(it => {
+            allTextParts.push(it.item_name, it.remarks);
+            photoUrls.push(it.photo_url, it.cake_photo_url);
+        });
     }));
     const T = await wpPrepareUnicodeText(pdf, allTextParts);
+    const images = await wpPreloadImages(photoUrls);
 
-    function textLines(text, maxWidth, size) {
-        return T.lines(text, maxWidth, size);
+    // ---- totals ----
+    let grandTotal = 0;
+    (ordersByDay || []).forEach(g => (g.orders || []).forEach(o => {
+        grandTotal += Number(o.total_price || 0) + Number(o.delivery_fee || 0);
+    }));
+
+    // ---- measuring ----
+    function itemInfo(item) {
+        const photos = [item.photo_url, item.cake_photo_url].filter(Boolean).slice(0, 2);
+        const textOffset = photos.length ? photos.length * (PHOTO + PHOTO_GAP) + 1 : 0;
+        const textW = usableW - textOffset - PRICE_W - 2;
+        const nameLines = T.lines(item.item_name || 'Bouquet', textW, 10.5);
+        const hasRemark = item.remarks && item.remarks !== '-';
+        const remLines = hasRemark ? T.lines(item.remarks, textW, 8.5) : [];
+        const textH = nameLines.length * 4.8 + (remLines.length ? remLines.length * 4.1 + 1.5 : 0);
+        const h = Math.max(photos.length ? PHOTO : 0, textH) + 4;
+        return { photos, textOffset, nameLines, remLines, h };
     }
 
-    function itemBlockHeight(item, metaW) {
-        const nameLines = textLines(item.item_name || 'Bouquet', metaW, 9.5);
-        const remarkLines = (item.remarks && item.remarks !== '-') ? textLines('Note: ' + item.remarks, metaW, 8) : [];
-        return 3 + nameLines.length * 4.4 + remarkLines.length * 3.8 + 3;
+    function footerLines(order) {
+        const parts = [];
+        if (order.time && order.time !== '-') parts.push(order.time);
+        if (order.address && order.address !== '-') parts.push(order.address);
+        if (Number(order.delivery_fee || 0) > 0) parts.push('Delivery: ' + order.delivery_fee);
+        return parts.length ? T.lines(parts.join('  ·  '), usableW, 8) : [];
     }
 
-    function measureCard(order) {
-        const metaW = cardW - 8;
-        let h = 6 + 5 + 5 + 4 + 3;
-        (order.items || []).forEach(item => { h += itemBlockHeight(item, metaW); });
-        const addrLines = textLines(order.address || '-', cardW - 8, 7.5);
-        h += 4 + 4 + addrLines.length * 3.4;
-        return h + 4;
+    function measureRow(order) {
+        const items = (order.items || []).map(itemInfo);
+        const foot = footerLines(order);
+        const footH = foot.length ? foot.length * 3.9 + 3 : 0;
+        const h = 4 + 14 + items.reduce((a, b) => a + b.h, 0) + footH + 3;
+        return { items, foot, h };
     }
 
-    function drawCard(x, y, w, order) {
-        const startY = y;
-        let cy = y + 6;
+    // ---- drawing ----
+    function drawDayHeader(group, y, cont) {
+        pdf.setTextColor(...INK);
+        T.text(String(group.date_display || group.date || '') + (cont ? ' (cont.)' : ''),
+               margin, y + 5, { fontSize: 12.5, style: 'bold' });
+        if (showPayment) {
+            pdf.setFont('helvetica', 'normal');
+            pdf.setFontSize(9);
+            pdf.setTextColor(...MUTED);
+            pdf.text(`${group.order_count} orders  ·  ${num(group.day_total)} MMK`, margin + usableW, y + 5, { align: 'right' });
+        } else {
+            pdf.setFont('helvetica', 'normal');
+            pdf.setFontSize(9);
+            pdf.setTextColor(...MUTED);
+            pdf.text(`${group.order_count} orders`, margin + usableW, y + 5, { align: 'right' });
+        }
+        pdf.setDrawColor(190, 184, 178);
+        pdf.setLineWidth(0.6);
+        pdf.line(margin, y + 8, margin + usableW, y + 8);
+        pdf.setLineWidth(0.2);
+    }
 
-        pdf.setTextColor(168, 162, 158);
-        pdf.setFontSize(8);
-        pdf.text(String(order.date || ''), x + 4, cy);
+    function drawRow(order, m, y) {
+        const x = margin, right = margin + usableW;
+        let cy = y + 4;
+
+        pdf.setTextColor(...INK);
+        T.text(String(order.customer || '-'), x, cy + 4.5, { fontSize: 12.5, style: 'bold' });
+        pdf.setTextColor(...MUTED);
+        T.text(`Source: ${order.source || '-'}`, x, cy + 9.5, { fontSize: 8.5 });
 
         if (showPayment) {
-            pdf.setFontSize(11);
-            pdf.setTextColor(28, 25, 23);
-            pdf.setFont(undefined, 'bold');
-            pdf.text(`${Number(order.total_price || 0).toLocaleString()} MMK`, x + w - 4, y + 6, { align: 'right' });
-            pdf.setFont(undefined, 'normal');
-            pdf.setFontSize(7.5);
-            if (order.is_paid) { pdf.setTextColor(4, 120, 87); } else { pdf.setTextColor(180, 83, 9); }
+            pdf.setFont('helvetica', 'bold');
+            pdf.setFontSize(11.5);
+            pdf.setTextColor(...INK);
+            pdf.text(`${num(order.total_price)} MMK`, right, cy + 4.5, { align: 'right' });
+
             const payParts = ['Paid'];
+            if (order.payment_date) payParts.push(order.payment_date);
             if (order.received_by) payParts.push(order.received_by);
-            if (order.payment_method) payParts.push(order.payment_method);
-            const payLabel = order.is_paid ? payParts.join(' · ') : 'Unpaid';
-            pdf.text(payLabel, x + w - 4, y + 10, { align: 'right' });
+            if (order.is_paid) pdf.setTextColor(...PAID); else pdf.setTextColor(...UNPAID);
+            T.text(order.is_paid ? payParts.join(' · ') : 'Unpaid', right, cy + 9.5, { fontSize: 8.5, align: 'right' });
         }
-        cy += 5;
+        cy += 14;
 
-        pdf.setTextColor(28, 25, 23);
-        T.text(String(order.customer || ''), x + 4, cy, { fontSize: 12, style: 'bold' });
-        cy += 5;
+        (order.items || []).forEach((item, i) => {
+            const info = m.items[i];
 
-        pdf.setTextColor(120, 113, 108);
-        T.text(`Source: ${order.source || '-'}`, x + 4, cy, { fontSize: 8.5 });
-        cy += 4;
-
-        pdf.setDrawColor(240, 239, 237);
-        pdf.line(x + 4, cy, x + w - 4, cy);
-        cy += 3;
-
-        const metaW = w - 8;
-        (order.items || []).forEach((item) => {
-            let my = cy + 3;
-            pdf.setTextColor(28, 25, 23);
-            const nameLines = textLines(item.item_name || 'Bouquet', metaW, 9.5);
-            T.drawLines(nameLines, x + 4, my, { fontSize: 9.5, lineHeight: 4.4, style: 'bold' });
-            my += nameLines.length * 4.4;
-            if (item.remarks && item.remarks !== '-') {
-                pdf.setTextColor(190, 18, 60);
-                const l = textLines('Note: ' + item.remarks, metaW, 8);
-                T.drawLines(l, x + 4, my, { fontSize: 8, lineHeight: 3.8 });
-                my += l.length * 3.8;
-            }
-            cy = my + 3;
-        });
-
-        pdf.setDrawColor(240, 239, 237);
-        pdf.line(x + 4, cy, x + w - 4, cy);
-        cy += 4;
-
-        pdf.setTextColor(68, 64, 60);
-        T.text(`Time: ${order.time || '-'}`, x + 4, cy, { fontSize: 8 });
-        cy += 4;
-        const addrLines = textLines(order.address || '-', w - 8, 7.5);
-        pdf.setTextColor(120, 113, 108);
-        T.drawLines(addrLines, x + 4, cy, { fontSize: 7.5, lineHeight: 3.4 });
-        cy += addrLines.length * 3.4 + 4;
-
-        pdf.setDrawColor(225, 222, 219);
-        pdf.roundedRect(x, startY, w, cy - startY, 2, 2, 'S');
-    }
-
-    let curY = margin;
-    let anyCard = false;
-
-    (ordersByDay || []).forEach((group) => {
-        const orders = group.orders || [];
-        const headerH = 8;
-
-        const firstRow = orders.slice(0, columns);
-        const firstRowH = firstRow.length ? Math.max(...firstRow.map(measureCard)) : 0;
-        const neededH = headerH + 3 + (orders.length ? firstRowH : 0);
-
-        if (curY > margin && curY + neededH > margin + usableH) {
-            pdf.addPage();
-            curY = margin;
-        }
-
-        pdf.setFillColor(171, 171, 169);
-        pdf.roundedRect(margin, curY, usableW, headerH, 1.5, 1.5, 'F');
-        pdf.setTextColor(255, 255, 255);
-        pdf.setFontSize(9.5);
-        pdf.setFont(undefined, 'bold');
-        pdf.text(String(group.date_display || group.date || ''), margin + 4, curY + 5.5);
-        pdf.setFont(undefined, 'normal');
-        pdf.setFontSize(8);
-        const meta = showPayment
-            ? `${group.order_count} orders · ${Number(group.day_total || 0).toLocaleString()} MMK`
-            : `${group.order_count} orders`;
-        pdf.text(meta, margin + usableW - 4, curY + 5.5, { align: 'right' });
-        curY += headerH + 3;
-
-        for (let i = 0; i < orders.length; i += columns) {
-            anyCard = true;
-            const rowOrders = orders.slice(i, i + columns);
-            const rowH = Math.max(...rowOrders.map(measureCard));
-
-            if (curY + rowH > margin + usableH) {
-                pdf.addPage();
-                curY = margin;
-            }
-
-            rowOrders.forEach((order, idx) => {
-                const x = margin + idx * (cardW + gap);
-                drawCard(x, curY, cardW, order);
+            info.photos.forEach((url, idx) => {
+                const px = x + idx * (PHOTO + PHOTO_GAP);
+                const data = images[url];
+                if (data) {
+                    try { pdf.addImage(data, 'JPEG', px, cy, PHOTO, PHOTO, url, 'FAST'); } catch (e) {}
+                } else {
+                    pdf.setFillColor(243, 240, 236);
+                    pdf.roundedRect(px, cy, PHOTO, PHOTO, 1.5, 1.5, 'F');
+                }
+                pdf.setDrawColor(...LINE);
+                pdf.roundedRect(px, cy, PHOTO, PHOTO, 1.5, 1.5, 'S');
             });
 
-            curY += rowH + gap;
+            const tx = x + info.textOffset;
+            pdf.setTextColor(...INK);
+            T.drawLines(info.nameLines, tx, cy + 4, { fontSize: 10.5, lineHeight: 4.8, style: 'bold' });
+
+            if (info.remLines.length) {
+                pdf.setTextColor(...REMARK);
+                T.drawLines(info.remLines, tx, cy + 4 + info.nameLines.length * 4.8, { fontSize: 8.5, lineHeight: 4.1 });
+            }
+
+            if (showPayment) {
+                pdf.setFont('helvetica', 'normal');
+                pdf.setFontSize(9.5);
+                pdf.setTextColor(...MUTED);
+                pdf.text(`${num(item.price)} MMK`, right, cy + 4, { align: 'right' });
+            }
+            cy += info.h;
+        });
+
+        if (m.foot.length) {
+            pdf.setTextColor(...MUTED);
+            T.drawLines(m.foot, x, cy + 3, { fontSize: 8, lineHeight: 3.9 });
+            cy += m.foot.length * 3.9 + 3;
         }
 
-        curY += 4;
+        pdf.setDrawColor(...LINE);
+        pdf.line(x, y + m.h - 1, right, y + m.h - 1);
+    }
+
+    // ---- page header ----
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(24);
+    pdf.setTextColor(...INK);
+    pdf.text('Iris Flower', margin, margin + 9);
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(11);
+    pdf.setTextColor(...MUTED);
+    pdf.text(`Order Report \u2014 ${periodLabel || ''}`, margin, margin + 16);
+
+    if (showPayment) {
+        const bw = 74, bh = 24, bx = pageW - margin - bw, by = margin;
+        pdf.setFillColor(...BURGUNDY);
+        pdf.roundedRect(bx, by, bw, bh, 4, 4, 'F');
+        pdf.setTextColor(255, 255, 255);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(7.5);
+        pdf.text('TOTAL (BOUQUETS + DELIVERY)', bx + bw / 2, by + 8.5, { align: 'center' });
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(15);
+        pdf.text(`${num(grandTotal)} MMK`, bx + bw / 2, by + 18, { align: 'center' });
+    }
+
+    pdf.setDrawColor(...LINE);
+    pdf.line(margin, margin + 29, margin + usableW, margin + 29);
+    let y = margin + 35;
+
+    // ---- body ----
+    let anyRow = false;
+    (ordersByDay || []).forEach((group) => {
+        const rows = (group.orders || []).map(o => ({ o, m: measureRow(o) }));
+        const firstH = rows.length ? rows[0].m.h : 0;
+
+        if (y + DAY_H + firstH > bottom && y > margin + 40) { pdf.addPage(); y = margin; }
+        drawDayHeader(group, y, false);
+        y += DAY_H;
+
+        rows.forEach(({ o, m }) => {
+            anyRow = true;
+            if (y + m.h > bottom) {
+                pdf.addPage();
+                y = margin;
+                drawDayHeader(group, y, true);
+                y += DAY_H;
+            }
+            drawRow(o, m, y);
+            y += m.h;
+        });
+        y += 6;
     });
 
-    if (!anyCard) {
+    if (!anyRow) {
+        pdf.setFont('helvetica', 'normal');
         pdf.setFontSize(12);
-        pdf.setTextColor(80, 80, 80);
-        pdf.text(emptyMessage || 'No records found for the selected period.', margin, margin + 6);
+        pdf.setTextColor(...MUTED);
+        pdf.text(emptyMessage || 'No records found for the selected period.', margin, y + 6);
+    }
+
+    // ---- page numbers ----
+    const pages = pdf.getNumberOfPages();
+    for (let p = 1; p <= pages; p++) {
+        pdf.setPage(p);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(7.5);
+        pdf.setTextColor(168, 162, 158);
+        pdf.text(`Iris Flower  ·  Page ${p} / ${pages}`, pageW / 2, pageH - 7, { align: 'center' });
     }
 
     pdf.save(filename);
