@@ -1236,6 +1236,15 @@ def income_export():
     mem = io.BytesIO(('\ufeff' + buf.getvalue()).encode('utf-8'))
     return send_file(mem, mimetype='text/csv', as_attachment=True,
                      download_name=f"Iris_Flower_Income_{month}.csv")
+
+@app.route('/api/income_summary')
+@manager_required
+def api_income_summary():
+    month = (request.args.get('month') or '').strip() or get_myanmar_now().strftime('%Y-%m')
+    rows = _income_rows(month, 'payment')   # same default as the income page
+    summary = _income_summary(rows)
+    db.session.remove()
+    return jsonify({'success': True, 'grand_total': summary['grand_total'], 'count': summary['count']})
     
 @app.route('/admin/archive', methods=['GET'])
 @manager_required
