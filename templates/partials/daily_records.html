@@ -298,17 +298,18 @@ body.of-open .daily-filter-fanwrap { display: none; }
 
     async function loadBoard() {
         try {
-            const [a, b] = await Promise.all([
+            const [a, b, inc] = await Promise.all([
                 fetch('/api/daily_chunk?view=month&month=' + KEY + '&offset=0', { credentials: 'same-origin' }),
-                fetch('/expense-analysis?view=month&month=' + KEY, { credentials: 'same-origin' })
+                fetch('/expense-analysis?view=month&month=' + KEY, { credentials: 'same-origin' }),
+                fetch('/api/income_summary?month=' + KEY, { credentials: 'same-origin' })
             ]);
-            if (!a.ok || !b.ok) throw new Error('HTTP');
+            if (!a.ok || !b.ok || !inc.ok) throw new Error('HTTP');
             const orders = await a.json();
-            const html = await b.text();
+            const income = await inc.json();
             const m = html.match(/const EA = \{\s*revenue:\s*(-?\d+),\s*expenses:\s*(-?\d+)/);
             if (!m) throw new Error('parse');
 
-            countUp($m('mbIncome'), Number(orders.total_revenue) || 0);
+            countUp($m('mbIncome'), Number(income.grand_total) || 0);
             countUp($m('mbExpense'), Number(m[2]) || 0);
             countUp($m('mbOrders'), Number(orders.total_orders) || 0, 600);
         } catch (e) {
