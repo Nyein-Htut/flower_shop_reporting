@@ -1690,7 +1690,7 @@ function wpInitPriceRangeSlider(cfg) {
                 </div>
 
                 <div class="flex items-center justify-between w-full md:w-auto border-t border-stone-100 pt-2.5 md:pt-0 md:border-t-0 gap-4">
-                    <div class="flex space-x-1 font-sans text-xs sm:text-sm uppercase tracking-wide overflow-x-auto no-scrollbar max-w-full whitespace-nowrap">
+                    <div class="{% if session.get('role') == 'staff' %}flex space-x-1{% else %}grid grid-cols-6 gap-1 w-full md:flex md:w-auto md:space-x-1 md:gap-0{% endif %} font-sans text-xs sm:text-sm tracking-wide max-w-full whitespace-nowrap">
                         {% if session.get('role') == 'staff' %}
                         <a href="/staff" class="{% if active_page == 'staff' %}bg-emerald-700 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %} px-3.5 py-2 rounded font-medium transition-all">
                             အော်ဒါများ
@@ -1702,24 +1702,13 @@ function wpInitPriceRangeSlider(cfg) {
                             ထွက်ရန်
                         </a>
                         {% else %}
-                        <a href="/" class="{% if active_page == 'daily' %}bg-stone-950 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %} px-3.5 py-2 rounded font-medium transition-all">
-                            每日记录 (Daily)
-                        </a>
-                        <a href="/income" class="{% if active_page == 'income' %}bg-stone-950 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %} px-3.5 py-2 rounded font-medium transition-all">
-                            收入 (Income)
-                        </a>
-                        <a href="/expenses" class="{% if active_page == 'expenses' %}bg-stone-950 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %} px-3.5 py-2 rounded font-medium transition-all">
-                            支出 (Expenses)
-                        </a>
-                        <a href="/expense-analysis" class="{% if active_page == 'expense_analysis' %}bg-stone-950 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %} px-3.5 py-2 rounded font-medium transition-all">
-                            支出分析 (Analysis)
-                        </a>
-                        <a href="/monthly" class="{% if active_page == 'monthly' %}bg-stone-950 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %} px-3.5 py-2 rounded font-medium transition-all">
-                            月度报表 (Monthly)
-                        </a>
-                        <a href="/logout" class="text-red-600 hover:bg-red-50 px-3.5 py-2 rounded font-medium transition-all">
-                            安全登出 (Logout)
-                        </a>
+                        {% set nav_base = 'text-center px-0.5 md:px-3.5 py-2.5 md:py-2 rounded font-medium transition-all text-[11px] md:text-sm' %}
+                        <a href="/" class="{{ nav_base }} {% if active_page == 'daily' %}bg-stone-950 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %}">每日记录</a>
+                        <a href="/income" class="{{ nav_base }} {% if active_page == 'income' %}bg-stone-950 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %}">收入</a>
+                        <a href="/expenses" class="{{ nav_base }} {% if active_page == 'expenses' %}bg-stone-950 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %}">支出</a>
+                        <a href="/expense-analysis" class="{{ nav_base }} {% if active_page == 'expense_analysis' %}bg-stone-950 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %}">支出分析</a>
+                        <a href="/monthly" class="{{ nav_base }} {% if active_page == 'monthly' %}bg-stone-950 text-white shadow-xs{% else %}text-stone-500 hover:text-stone-900 hover:bg-stone-100{% endif %}">月度报表</a>
+                        <a href="/logout" class="{{ nav_base }} text-red-600 hover:bg-red-50">登出</a>
                         {% endif %}
                     </div>
 
