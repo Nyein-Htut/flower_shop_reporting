@@ -62,6 +62,7 @@
             await renderOrderCardsPDF({
                 ordersByDay: data.orders_by_day,
                 filename: `Iris_Flower_Orders_${dailyExportLabel}.pdf`,
+                periodLabel: dailyExportLabel, 
                 showPayment: {{ show_payment | tojson | safe }},
                 emptyMessage: `No orders found for ${dailyExportLabel}.`,
                 onProgress: () => {}
