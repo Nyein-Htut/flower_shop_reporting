@@ -296,29 +296,45 @@ body.of-open .daily-filter-fanwrap { display: none; }
         })(t0);
     }
 
-    async function loadBoard() {
-        try {
-            const [a, b, inc] = await Promise.all([
-                fetch('/api/daily_chunk?view=month&month=' + KEY + '&offset=0', { credentials: 'same-origin' }),
-                fetch('/expense-analysis?view=month&month=' + KEY, { credentials: 'same-origin' }),
-                fetch('/api/income_summary?month=' + KEY, { credentials: 'same-origin' })
-            ]);
-            if (!a.ok || !b.ok || !inc.ok) throw new Error('HTTP');
-            const orders = await a.json();
-            const income = await inc.json();
-            const m = html.match(/const EA = \{\s*revenue:\s*(-?\d+),\s*expenses:\s*(-?\d+)/);
-            if (!m) throw new Error('parse');
-
-            countUp($m('mbIncome'), Number(income.grand_total) || 0);
-            countUp($m('mbExpense'), Number(m[2]) || 0);
-            countUp($m('mbOrders'), Number(orders.total_orders) || 0, 600);
-        } catch (e) {
-            console.warn('Month board failed:', e);
-            ['mbIncome', 'mbExpense', 'mbOrders'].forEach(id => $m(id).textContent = '—');
-        } finally {
-            $m('mbBoard').classList.remove('sb-loading');
-        }
+    async function getJson(url) {
+        const res = await fetch(url, { credentials: 'same-origin' });
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' ' + url);
+        return res.json();
     }
+
+    async function getExpenseTotal() {
+        const res = await fetch('/expense-analysis?view=month&month=' + KEY, { credentials: 'same-origin' });
+        if (!res.ok) throw new Error('HTTP ' + res.status + ' expense-analysis');
+        const html = await res.text();                       // <-- this line was missing
+        const m = html.match(/revenue:\s*(-?\d+)\s*,\s*expenses:\s*(-?\d+)/);
+        if (!m) throw new Error('could not read expenses from /expense-analysis');
+        return Number(m[2]) || 0;
+    }
+
+    async function loadBoard() {
+        // each number loads on its own, so one failure doesn't blank the others
+        const [inc, exp, ord] = await Promise.allSettled([
+            getJson('/api/income_summary?month=' + KEY),
+            getExpenseTotal(),
+            getJson('/api/daily_chunk?view=month&month=' + KEY + '&offset=0')
+        ]);
+
+        const show = (id, result, pick, ms) => {
+            if (result.status === 'fulfilled') {
+                countUp($m(id), pick(result.value), ms);
+            } else {
+                console.warn('Month board failed for ' + id + ':', result.reason);
+                $m(id).textContent = '—';
+            }
+        };
+
+        show('mbIncome',  inc, (v) => Number(v.grand_total) || 0);
+        show('mbExpense', exp, (v) => Number(v) || 0);
+        show('mbOrders',  ord, (v) => Number(v.total_orders) || 0, 600);
+
+        $m('mbBoard').classList.remove('sb-loading');
+    }
+
     document.addEventListener('DOMContentLoaded', loadBoard);
 })();
 </script>
